@@ -176,15 +176,36 @@ published.
 1. Ensure your source story is readable. Use a real Jira issue if available; otherwise
    attach or paste the story. The original supplied statement is
    `copilot-claude-cursor-capstone-project-stmt-v01.docx` (outside this repository).
-2. Open Copilot Chat, choose **SDLC Orchestrator**, and run:
+2. Start the workflow using the client you have open:
 
-   ```text
-   /sdlc-start
-   ```
+   - **VS Code Copilot Chat:** choose **SDLC Orchestrator** in the agent picker, then
+     select `../.github/prompts/sdlc-start.prompt.md` from the prompt picker. Fill in
+     the story/source, run ID, and target context fields.
+   - **GitHub Copilot CLI:** start `copilot` from the repository root, then enter
+     `/agent` and select **SDLC Orchestrator**. Send a normal prompt such as:
+     `Start the human-reviewed SDLC run for Jira story <actual key and URL>. Use run ID
+     documentation-sync-01. Read the story, ask necessary clarifying questions, and do
+     requirements only. Do not perform external writes.` Replace placeholders with
+     actual values. To use a document, attach or reference it with
+     `@relative/path/to/story`; if the CLI does not offer a file picker, provide the
+     readable repository-relative path in your prompt.
 
-   Or select `../.github/prompts/sdlc-start.prompt.md` from the prompt picker.
-3. Give the agent the story, source reference, project context, and known constraints.
-   Answer clarifying questions. Confirm a unique run ID, such as `documentation-sync-01`.
+   `/sdlc-start` and `/sdlc-stage` are prompt-file names for clients that expose the
+   repository prompt picker; they are **not Copilot CLI slash commands**. In the CLI,
+   use `/agent` to select an agent, then describe the task in a regular prompt.
+
+   The coordinator is `.github/agents/sdlc-orchestrator.agent.md`, a custom **agent**,
+   not a skill. This repository intentionally has no
+   `.github/skills/sdlc-orchestrator/SKILL.md`; therefore `Skill not found:
+   sdlc-orchestrator` means the name was looked up as the wrong resource type, not that
+   the orchestrator agent is missing. In the CLI, use `/agent` to browse agents, not
+   `/skills` to invoke the coordinator. If it is absent from the agent list, confirm
+   Copilot CLI is running in this trusted repository, check `/cwd` and `/env`, then
+   restart the CLI from the repository root. `npm run build` also fails if the
+   orchestrator agent file is missing.
+3. Give the orchestrator the story, source reference, project context, and known
+   constraints. Answer clarifying questions. Confirm a unique run ID, such as
+   `documentation-sync-01`.
 4. Copilot creates `ai-pipeline/generatedDocs/runs/<run-id>/requirements.md`, with
    functional and non-functional requirements, measurable acceptance criteria, assumptions, open
    questions, and links to source material.
@@ -214,12 +235,21 @@ published.
 
 ## 5. Run stages 2–5
 
-Run exactly one stage at a time. In Copilot Chat, select **SDLC Orchestrator**, enter
-`/sdlc-stage`, then provide the requested stage name and existing run ID. Alternatively,
-select **SDLC Orchestrator** and run the matching focused agent named in the stage
-table. For each stage, verify its output path, review the artifact, answer any
-clarifying questions, and explicitly approve or request revisions before moving on.
-Do not treat a generated file as approval.
+Run exactly one stage at a time:
+
+- **VS Code Copilot Chat:** select **SDLC Orchestrator**, then choose
+  `../.github/prompts/sdlc-stage.prompt.md` from the prompt picker. Enter the stage and
+  existing run ID in its fields.
+- **GitHub Copilot CLI:** enter `/agent SDLC Orchestrator`, then send a regular prompt,
+  for example: `Run only the architecture stage for existing run
+  documentation-sync-01. Read the approved requirements, write only
+  ai-pipeline/generatedDocs/runs/documentation-sync-01/architecture.md, and stop for
+  human approval. Do not perform external writes.`
+
+Replace the example stage/run ID with the actual values. The orchestrator coordinates
+the focused stage agents and skills. For each stage, verify its output path, review the
+artifact, answer clarifying questions, and explicitly approve or request revisions
+before moving on. Do not treat a generated file as approval.
 
 1. **Architecture:** produce a component diagram (Mermaid is fine), component
    responsibilities, data flow, technology decisions with rationale, security and
@@ -233,9 +263,11 @@ Do not treat a generated file as approval.
    documentation. Preserve user changes and avoid unrelated cleanup. Stop to ask when
    product decisions remain unresolved.
 
-For example, to run only architecture for an existing run, enter `/sdlc-stage`, set
-Stage to `architecture`, and set Run ID to the existing folder name. Use
-`/sdlc-release` only after all preceding stages are complete and approved.
+For release, VS Code users can select
+`../.github/prompts/sdlc-release.prompt.md`; CLI users select **SDLC Orchestrator**
+with `/agent` and ask it to run PR/documentation sync for the completed run. Use this
+only after all preceding stages are complete and approved. External actions still
+require separate explicit approval.
 
 ## 6. Review and verify
 
