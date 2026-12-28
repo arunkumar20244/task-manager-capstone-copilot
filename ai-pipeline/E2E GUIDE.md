@@ -195,6 +195,15 @@ published.
      `@relative/path/to/story`; if the CLI does not offer a file picker, provide the
      readable repository-relative path in your prompt.
 
+   The selected session agent does not automatically change just because the
+   orchestrator starts another stage. The orchestrator may delegate work to a matching
+   custom-agent subagent, but Copilot CLI delegation is best-effort and the visible
+   agent picker may continue to show **00 - SDLC Orchestrator**. For deterministic
+   stage-agent selection, enter `/agent` before each stage, select the numbered agent
+   shown in the stage table below, then prompt it to perform only that approved stage.
+   A `/sdlc-<stage>` skill invocation loads stage instructions; it does not switch the
+   selected agent.
+
    `/sdlc-start` and `/sdlc-stage` are prompt-file names for clients that expose the
    repository prompt picker; they are **not Copilot CLI slash commands**. In the CLI,
    use `/agent` to select an agent, then describe the task in a regular prompt.
@@ -210,7 +219,11 @@ published.
    orchestrator agent file is missing.
 3. Give the orchestrator the story, source reference, project context, and known
    constraints. Answer clarifying questions. Confirm a unique run ID, such as
-   `documentation-sync-01`.
+   `documentation-sync-01`. Before each stage writes, it must inspect the run
+   directory and target artifact path. If artifacts already exist, stop and confirm
+   whether this is a continuation of the same story or use a fresh run ID; never
+   overwrite another run's files. This procedural preflight does not lock against
+   concurrent writers.
 4. Copilot creates `ai-pipeline/generatedDocs/runs/<run-id>/requirements.md`, with
    functional and non-functional requirements, measurable acceptance criteria, assumptions, open
    questions, and links to source material.
@@ -240,27 +253,46 @@ published.
 
 ## 5. Run stages 2–5
 
-Run exactly one stage gate at a time. In Copilot CLI, start the prompt with the
-matching skill name prefixed by `/`; this asks Copilot to load that repository skill
-and perform the named stage. Replace `<run-id>` and any paths with the actual values.
-These are skill invocations, not new built-in CLI slash commands:
+Run exactly one stage gate at a time. Replace `<run-id>` and paths with actual values.
+Selecting an agent and invoking a skill are separate actions: `/agent` changes the
+selected agent; `/sdlc-<stage>` loads a skill but does not change the agent picker.
+Copilot CLI may delegate a stage to a matching custom-agent subagent when the
+orchestrator is selected, but that delegation is model-selected, not guaranteed. If you
+need a deterministic stage agent, use the manual selection in the table.
 
 VS Code users can instead select **00 - SDLC Orchestrator** and choose
 `../.github/prompts/sdlc-stage.prompt.md`, then provide the stage and run ID. In either
 client, check the output path and review the artifact before approving the gate.
 
-| Gate | Copilot CLI skill invocation | Required output | Human gate before continuing |
-| --- | --- | --- | --- |
-| Requirements | `/sdlc-requirements` Read the supplied Jira/story source for `<run-id>`, ask necessary clarifying questions, and write only `requirements.md`. | `requirements.md` | Review and explicitly approve scope and acceptance criteria. |
-| Architecture | `/sdlc-architecture` Read the approved requirements for `<run-id>` and write only `architecture.md`. | `architecture.md` | Review and approve architecture before design review/implementation. |
-| Design review | `/sdlc-design-review` Review the approved requirements and architecture for `<run-id>`; write `design-review.md` and record evidence-backed findings. | `design-review.md` | Accept mitigations and approve; unresolved Critical risks block progression. |
-| Implementation plan | `/sdlc-planning` Create a dependency-ordered plan for `<run-id>` from approved requirements, architecture, and design review. | `impl-plan.md` | Review and explicitly approve scope and task dependencies before implementation. |
-| Implementation | `/sdlc-implementation` Implement only the approved plan for `<run-id>`; do not publish or write to external systems. | `implementation-summary.md` plus scoped code/tests | Inspect the actual diff and approve implementation before code review/verification. |
-| Code review | `/sdlc-code-review` Review the actual diff against `<run-id>` requirements and plan; record findings. | `code-review-report.md` | Resolve or explicitly disposition findings; approve review readiness. |
-| Verification | `/sdlc-verification` Run checks for `<run-id>`, map every acceptance criterion to actual evidence, and separate semantic review from structural validation. | `verify-results.md` | Inspect evidence and results; approve verification. Run final doc validation only when all ten deliverables exist. |
-| PR/documentation preparation | `/sdlc-pr-doc-sync` Prepare local release docs for completed `<run-id>`. Do not perform external writes unless each is separately approved. | `changelog.md`, `pr-summary.md`, `documentation-links.md` | Review local content. Approve each external write, branch push, and PR creation separately; never auto-merge. |
+| Gate | Numbered stage agent for manual CLI selection | Optional skill invocation | Required output | Human gate before continuing |
+| --- | --- | --- | --- | --- |
+| Requirements | `01 - SDLC Requirements` | `/sdlc-requirements` | `requirements.md` | Review and explicitly approve scope and acceptance criteria. |
+| Architecture | `02 - SDLC Architecture` | `/sdlc-architecture` | `architecture.md` | Review and approve architecture before design review/implementation. |
+| Design review | `03 - SDLC Design Review` | `/sdlc-design-review` | `design-review.md` | Accept mitigations and approve; unresolved Critical risks block progression. |
+| Implementation plan | `04 - SDLC Planning` | `/sdlc-planning` | `impl-plan.md` | Review and explicitly approve scope and task dependencies before implementation. |
+| Implementation | `05 - SDLC Implementation` | `/sdlc-implementation` | `implementation-summary.md` plus scoped code/tests | Inspect the actual diff and approve implementation before code review/verification. |
+| Code review | `06 - SDLC Code Review` | `/sdlc-code-review` | `code-review-report.md` | Resolve or explicitly disposition findings; approve review readiness. |
+| Verification | `07 - SDLC Verification` | `/sdlc-verification` | `verify-results.md` | Inspect evidence and results; approve verification. Run final doc validation only when all ten deliverables exist. |
+| PR/documentation preparation | `08 - SDLC PR & Documentation Sync` | `/sdlc-pr-doc-sync` | `changelog.md`, `pr-summary.md`, `documentation-links.md` | Review local content. Approve each external write, branch push, and PR creation separately; never auto-merge. |
 
-Example CLI invocation for one gate:
+For manual routing, enter `/agent`, select the numbered agent from the table, and
+provide a stage-scoped prompt, for example:
+
+```text
+Run only the design review stage for documentation-sync-02. Read the approved
+requirements.md and architecture.md, write only design-review.md, and stop for my
+approval. Do not perform external writes.
+```
+
+For orchestrator routing, keep **00 - SDLC Orchestrator** selected and ask it to run
+only the next approved stage for the given run. It should attempt delegation to the
+matching numbered subagent. If it cannot confirm delegation, it must stop before
+writing and ask you to select the stage agent manually. The active-agent picker can
+still show the orchestrator throughout; this does not prove which agent handled the
+stage.
+
+Example skill invocation (procedure loading only; it does not change the selected
+agent):
 
 ```text
 /sdlc-architecture Read the approved requirements for run documentation-sync-01.

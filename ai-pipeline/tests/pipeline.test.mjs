@@ -77,6 +77,24 @@ test("build fails explicitly when a required stage agent is missing", async () =
   });
 });
 
+test("orchestrator and guide distinguish stage routing from run-directory preflight", async () => {
+  const orchestrator = await readFile(
+    new URL("../../.github/agents/sdlc-orchestrator.agent.md", import.meta.url),
+    "utf8"
+  );
+  const guide = await readFile(new URL("../E2E GUIDE.md", import.meta.url), "utf8");
+
+  assert.match(orchestrator, /delegate.*?best-effort/s);
+  assert.match(orchestrator, /stop before the phase writes[\s\S]*select that numbered agent with `\/agent`/);
+  assert.match(orchestrator, /Before writing any stage artifact, inspect[\s\S]*Never overwrite artifacts/);
+  assert.match(orchestrator, /not an atomic lock/);
+
+  assert.match(guide, /`\/agent` changes the\s+selected agent; `\/sdlc-<stage>` loads a skill but does not change the agent picker/);
+  assert.match(guide, /For deterministic\s+stage-agent selection/);
+  assert.match(guide, /If artifacts already exist, stop and confirm/);
+  assert.match(guide, /does not lock against\s+concurrent writers/);
+});
+
 test("argument parsing requires a safe run id, stage, and files", () => {
   assert.deepEqual(parseArguments([
     "--run-id", "demo-1", "--stage", "verification", "--file", "docs/report.md"
