@@ -1,5 +1,5 @@
 ---
-name: SDLC Planning
+name: 04 - SDLC Planning
 description: Converts the approved, reviewed architecture into a prioritized dependency-ordered task plan.
 ---
 

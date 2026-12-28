@@ -1,5 +1,5 @@
 ---
-name: SDLC Architecture
+name: 02 - SDLC Architecture
 description: Proposes an architecture derived from approved requirements and records trade-offs.
 ---
 

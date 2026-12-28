@@ -1,5 +1,5 @@
 ---
-name: SDLC Code Review
+name: 06 - SDLC Code Review
 description: Reviews implementation changes for correctness, security, reliability, tests, clarity, and dependency risks.
 ---
 

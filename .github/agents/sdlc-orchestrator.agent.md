@@ -1,5 +1,5 @@
 ---
-name: SDLC Orchestrator
+name: 00 - SDLC Orchestrator
 description: Runs the approved eight-stage documentation-sync lifecycle one human-reviewed phase at a time.
 ---
 

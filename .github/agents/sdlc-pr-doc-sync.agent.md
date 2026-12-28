@@ -1,5 +1,5 @@
 ---
-name: SDLC PR & Documentation Sync
+name: 08 - SDLC PR & Documentation Sync
 description: Prepares a complete PR summary and optionally publishes verified Jira/Confluence documentation with user approval.
 ---
 

@@ -109,7 +109,7 @@ test("evidence stores artifact hashes, not contents, and refuses secrets and ove
       /unsafe evidence path/
     );
     await assert.rejects(
-      captureEvidence({ runId: "demo-1", stage: "verify", files: ["..\\outside.md"] }, root, at),
+      captureEvidence({ runId: "demo-1", stage: "verify", files: [path.join("..", "outside.md")] }, root, at),
       /inside the repository/
     );
   });

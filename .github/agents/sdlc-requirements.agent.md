@@ -1,5 +1,5 @@
 ---
-name: SDLC Requirements
+name: 01 - SDLC Requirements
 description: Clarifies a user story and records testable requirements and acceptance criteria.
 ---
 
