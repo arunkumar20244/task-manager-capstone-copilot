@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "matcher": "start.*(sdlc|pipeline)|run.*(sdlc|pipeline)|sdlc-start",
+        "hooks": [
+          {
+            "type": "command",
+            "bash": "echo 'SDLC workflow: use the SDLC Orchestrator; confirm a unique run ID and follow human approval gates.'",
+            "powershell": "Write-Output 'SDLC workflow: use the SDLC Orchestrator; confirm a unique run ID and follow human approval gates.'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

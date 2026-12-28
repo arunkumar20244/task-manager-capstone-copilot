@@ -1,0 +1,17 @@
+{
+  "name": "copilot-agentic-sdlc-doc-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A GitHub Copilot-driven eight-stage SDLC workflow with traceable Jira and Confluence documentation.",
+  "type": "module",
+  "scripts": {
+    "build": "node ai-pipeline/scripts/build.mjs",
+    "test": "node --test",
+    "validate:docs": "node ai-pipeline/scripts/validate-docs.mjs",
+    "capture:evidence": "node ai-pipeline/scripts/capture-evidence.mjs",
+    "verify": "npm run build && npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

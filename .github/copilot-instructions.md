@@ -1,0 +1,27 @@
+# Repository-wide Copilot instructions
+
+- Follow `ai-pipeline/E2E GUIDE.md`, `ai-pipeline/docs/requirements.md`,
+  `ai-pipeline/docs/architecture.md`, and `ai-pipeline/docs/design-review.md`
+  as the source of truth for this capstone pipeline.
+- Put application and feature code under `src/`; keep pipeline tools and deliverables
+  under `ai-pipeline/`. Root `.github/` files are retained for Copilot discovery.
+- Ask questions instead of inventing story details, Jira/Confluence IDs, approvals,
+  command output, deployment state, or URLs.
+- Keep each workflow run under `ai-pipeline/generatedDocs/runs/<run-id>/`. Never mix story outputs
+  or overwrite another run; document the actual source story. Keep approved
+  requirements and delivery artifacts suitable for a human-reviewed Git commit.
+- Use one stage agent/skill at a time. Pause for the documented human approval gates;
+  architecture/design review must precede implementation and human review must precede
+  PR publication or merge.
+- Make focused changes that address accepted requirements. Inspect existing work before
+  editing; preserve unrelated user modifications.
+- Run relevant builds and tests. Report exact commands, results, and blockers. A failed
+  check is not a success.
+- Validate generated Markdown with
+  `npm run validate:docs -- ai-pipeline/generatedDocs/runs/<run-id>`.
+- Request approval before external Jira/Confluence writes, pushing a branch, or opening a
+  PR. Never merge autonomously.
+- Never place credentials, tokens, private keys, `.env` content, personal data, or
+  unredacted customer data into source, chat, generated docs, or evidence.
+- Record a published page/issue/PR only after writing it and fetching it again to verify
+  destination, content, and URL.
