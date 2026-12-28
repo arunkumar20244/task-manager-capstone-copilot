@@ -36,13 +36,18 @@ and retain the generated Markdown locally.
 1. Install Node.js 22+ (which includes npm), Git, and Visual Studio Code.
 2. Install and sign in to GitHub Copilot Chat. Confirm Agent Mode and repository custom
    agents are enabled by the organization's VS Code policy.
-3. Optional for creating PRs: install `gh` and authenticate:
+3. Optional for creating PRs: install `gh` and authenticate. Installing software
+   changes the machine, so follow your organization's approved installation method:
 
    ```powershell
    winget install --id GitHub.cli
    gh auth login
    gh auth status
    ```
+
+   Select the GitHub host and sign-in method in the interactive login. Never paste a
+   token into a command, prompt, or repository file. `gh auth status` confirms which
+   host/account is authenticated; it does not prove access to a particular repository.
 
 4. Optional for Jira and Confluence: obtain access to the correct Atlassian site,
    project, and Confluence space, and configure an Atlassian MCP server with the
@@ -69,27 +74,70 @@ npm run verify
 For the first clone with no lockfile yet, `npm install` creates it; commit the resulting
 `package-lock.json`, then use `npm ci` for repeatable installs.
 
-### 3.2 GitHub
+### 3.2 GitHub and feature branch
 
-The pull-request agent uses Git and the GitHub CLI rather than inventing GitHub MCP
-credentials. To publish a new baseline, explicitly choose an organization/account and
-repository visibility, then run the following from the project root:
+The PR workflow uses Git and the authenticated GitHub CLI (`gh`). Start in the
+repository root. These commands inspect local configuration and GitHub access; do not
+continue if the repository or account is not the intended one:
+
+```powershell
+git status --short
+git branch --show-current
+git remote -v
+gh auth status
+gh repo view --json nameWithOwner,defaultBranchRef
+```
+
+Confirm that `origin` points to the intended GitHub repository and that `gh repo view`
+shows the expected owner/name and default branch. The account needs permission to push
+branches and open pull requests. Branch protection, required reviews, and CI checks are
+configured in repository settings, not by Copilot.
+
+Create the feature branch **before editing** when starting from a clean checkout. This
+repository's `.github/workflows/verify.yml` uses the `feat/**` push pattern and runs PR
+checks for pull requests targeting `main`; confirm the repository's actual branch
+policy if its default branch differs. Set a new run ID and branch name; use a different
+run ID for each story:
+
+```powershell
+$runId = "documentation-sync-01"  # Replace with the actual new run ID
+$baseBranch = (gh repo view --json defaultBranchRef --jq ".defaultBranchRef.name").Trim()
+$branch = "feat/$runId"
+git fetch origin
+git switch $baseBranch
+git pull --ff-only origin $baseBranch
+git switch -c $branch
+```
+
+If `git status --short` shows changes you need to preserve, do not switch branches or
+pull over them. First determine which branch owns those changes and follow your team's
+branch policy. If the run's edits already exist on the intended feature branch, keep
+working there and verify `git branch --show-current`; do not create a second branch
+just to repeat this setup.
+
+Only if this is a genuinely new local project with no GitHub repository, ask the owner
+to choose the organization/account and private/public visibility. Review and stage
+specific files (never blindly stage secrets or use `git add .`), commit only after
+human approval, and create the new remote with the approved visibility:
 
 ```powershell
 git init -b main
-git add .
-git status
-git commit -m "Build Copilot agentic SDLC documentation workflow"
+git status --short
+git add README.md package.json package-lock.json src ai-pipeline .github
+git diff --cached --check
+git diff --cached
+# Stop here for human review and approval of the staged content.
+git commit -m "Build Copilot agentic SDLC documentation workflow" `
+  -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
 gh auth status
 gh repo create OWNER/REPOSITORY --private --source . --remote origin --push
 ```
 
-Replace `OWNER/REPOSITORY` and select `--public` only if the owner approves a public
-repository. If this folder is already a Git repository, inspect its remotes/status and
-do not initialize or push a second copy. The GitHub account needs repository permission
-to push branches and open pull requests. Branch protection, required reviews, and CI
-checks are configured in repository settings, not by Copilot. Copilot must stop before
-pushing a feature branch or opening a PR unless the user approves.
+Replace the example paths with the reviewed files that should be published. Omit
+`package-lock.json` if it does not exist. Use `--public` only after the owner explicitly
+approves public visibility. `gh repo create ... --push` creates an external repository
+and pushes data: obtain explicit approval before running it. Do not initialize a second
+repository if the checkout already has a Git remote.
 
 ### 3.3 Jira and Confluence (optional)
 
@@ -104,8 +152,16 @@ When using Atlassian MCP:
    file is required.
 4. Verify the configured project and space by reading a known issue and page before
    authorizing any write operation.
-5. In Copilot, explicitly approve each Jira or Confluence create/update action, then
-   reopen the created/updated resource and verify its contents and URL.
+5. In Copilot Chat, select **SDLC PR & Documentation Sync** (or run the
+   `confluence-tree-creator` skill) and give it the run ID, exact site and space,
+   destination parent page if applicable, and the approved local Markdown files.
+   Ask it to check for existing pages before proposing a create/update. Review the
+   target, title, parent, and content, then explicitly approve each individual write.
+   After each write, fetch the page again and verify its title, parent/space,
+   non-empty content, expected text, and returned URL. Put only fetched, verified URLs
+   in `documentation-links.md`. These are MCP actions in Copilot Chat, not shell
+   commands; if MCP is unavailable or authorization fails, stop and mark the pages
+   unavailable/pending instead of claiming publication.
 
 The sample MCP file contains no credentials. Its endpoint and authentication behavior
 can change: check the current Atlassian MCP setup instructions and your tenant's
@@ -140,17 +196,30 @@ published.
 
    ```powershell
    $runId = "documentation-sync-01"  # Replace with the actual run ID
+   git branch --show-current
    git status --short
    git add "ai-pipeline/generatedDocs/runs/$runId/requirements.md"
    git diff --cached --check
    git diff --cached
-   git commit -m "docs: capture approved requirements"
+   # Stop for human review/approval of the exact staged diff before committing.
+   git commit -m "docs: capture approved requirements" `
+     -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
    ```
+
+   Replace the example run ID with the actual run ID. If staging shows unrelated files,
+   unstage only those paths with `git restore --staged -- "path/to/unwanted-file"`
+   after confirming the path; do not discard their working-tree contents. For later
+   stage commits, repeat the same review/approval steps and stage only that run's
+   approved artifact paths.
 
 ## 5. Run stages 2–5
 
-Choose each focused agent in turn, or request the orchestrator to invoke it. Each stage
-reads approved artifacts from this run directory and writes its named deliverable there.
+Run exactly one stage at a time. In Copilot Chat, select **SDLC Orchestrator**, enter
+`/sdlc-stage`, then provide the requested stage name and existing run ID. Alternatively,
+select **SDLC Orchestrator** and run the matching focused agent named in the stage
+table. For each stage, verify its output path, review the artifact, answer any
+clarifying questions, and explicitly approve or request revisions before moving on.
+Do not treat a generated file as approval.
 
 1. **Architecture:** produce a component diagram (Mermaid is fine), component
    responsibilities, data flow, technology decisions with rationale, security and
@@ -164,7 +233,8 @@ reads approved artifacts from this run directory and writes its named deliverabl
    documentation. Preserve user changes and avoid unrelated cleanup. Stop to ask when
    product decisions remain unresolved.
 
-For an interactive single-stage run, use `/sdlc-stage` and name the stage. Use
+For example, to run only architecture for an existing run, enter `/sdlc-stage`, set
+Stage to `architecture`, and set Run ID to the existing folder name. Use
 `/sdlc-release` only after all preceding stages are complete and approved.
 
 ## 6. Review and verify
@@ -172,21 +242,33 @@ For an interactive single-stage run, use `/sdlc-stage` and name the stage. Use
 1. Run **SDLC Code Review** on the actual diff. Triage correctness, security, input
    validation, error handling, test coverage, clarity, duplication, and dependency
    risks. Record file/line references and fix or explicitly accept every finding.
-2. Run **SDLC Verification**. It should execute the project tests, capture exact
-   commands and results, and validate that all required phase documents exist:
+2. Run **SDLC Verification**. It executes the code/build checks and records exact
+   commands and results. At this point the PR-sync files may not exist yet, so the
+   final-document validator is not expected to pass until stage 8:
 
    ```powershell
    npm run build
    npm test
-   npm run validate:docs -- ai-pipeline/generatedDocs/runs/<run-id>
    ```
 
-3. Never replace a failed test with a passing summary. Document environmental blockers
+   Never replace a failed test with a passing summary. Document environmental blockers
    and limitations and keep the verification stage blocked until its acceptance
    criteria are met or a reviewer explicitly accepts the limitation.
-4. Capture sanitized logs, screenshots, reports, and document hashes using the
-   [evidence workflow](evidence/README.md). Do not include credentials or real user
-   data.
+3. Capture sanitized logs, screenshots, reports, and document hashes using the
+   [evidence workflow](evidence/README.md). From the repository root, select only
+   existing, non-sensitive files and use the actual run ID:
+
+   ```powershell
+   $runId = "documentation-sync-01"  # Replace with the actual run ID
+   npm run capture:evidence -- --run-id $runId --stage verification `
+     --file "ai-pipeline/generatedDocs/runs/$runId/verify-results.md" `
+     --file "ai-pipeline/generatedDocs/runs/$runId/requirements.md"
+   ```
+
+   The command creates a new timestamped manifest and will fail rather than overwrite
+   an existing manifest. It records hashes and metadata, not file contents. Inspect
+   and redact any separate logs/screenshots before storing them. Never include
+   credentials or real user data.
 
 ## 7. Sync documents and prepare the PR
 
@@ -202,11 +284,146 @@ For an interactive single-stage run, use `/sdlc-stage` and name the stage. Use
 3. Write actual Jira/Confluence/GitHub URLs and IDs into
    `documentation-links.md`. Label unpublished pages and unavailable systems
    accurately. No URL or external synchronization is assumed.
-4. Inspect the branch and diff; run verification again after fixes. With explicit
-   approval, push the feature branch and create a PR using `gh`. Never merge
-   automatically.
-5. Save the PR URL and CI result in the run documentation. A reviewer—not the agent—
-   approves and merges the PR.
+4. Finish all local PR-sync files first, then run final validation. Do not interpret a
+   missing-file failure before this point as a pass. Use the same run ID everywhere:
+
+   ```powershell
+   $runId = "documentation-sync-01"  # Replace with the actual run ID
+   npm run build
+   npm test
+   npm run validate:docs -- "ai-pipeline/generatedDocs/runs/$runId"
+   ```
+
+   If any source file changes after this check, rerun the affected build/tests and run
+   document validation again after updating the run artifacts. Record the exact final
+   output and exit status in `verify-results.md`, then rerun the document validator so
+   the final recorded results are included in a validated run.
+5. Inspect the branch, staged and committed diffs, and target repository. Replace the
+   sample file paths below with the reviewed, approved files for this run; do not use
+   `git add .`. Run the checks and review the exact staged content. Stop for explicit
+   human approval before the commit, push, and PR creation; approval for one action
+   does not automatically approve the next.
+
+   ```powershell
+   $runId = "documentation-sync-01"  # Replace with the actual run ID
+   $branch = git branch --show-current
+   $baseBranch = (gh repo view --json defaultBranchRef --jq ".defaultBranchRef.name").Trim()
+   # Replace this list with the exact files reviewed for your change.
+   $files = @("ai-pipeline/E2E GUIDE.md")
+   git status --short
+   git diff --check
+   git diff
+   git diff --cached
+   git add -- $files
+   git diff --cached --check
+   git diff --cached
+   ```
+
+   Confirm every staged path belongs in this change and no secret or unrelated file is
+   present. After approval, commit the reviewed diff (use an accurate message):
+
+   ```powershell
+   git commit -m "docs: improve SDLC workflow execution guide" `
+     -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+   git status --short
+   git log -1 --oneline
+   git fetch origin
+   git diff --check "origin/$baseBranch...HEAD"
+   git diff --stat "origin/$baseBranch...HEAD"
+   ```
+
+   If the branch is not based on the expected target branch or the diff includes
+   unrelated changes, stop and resolve that with the repository owner before publishing.
+   Rerun `npm run verify` and final document validation after any fixes. Then ask for
+   separate, explicit approval to push this named branch to this named repository.
+   Only after approval run:
+
+   ```powershell
+   git push --set-upstream origin $branch
+   ```
+
+6. After the branch push succeeds, show the target repository, branch, PR base, title,
+   and body file to the user and obtain separate approval to open the PR. Use the
+   reviewed run summary as the PR body:
+
+   ```powershell
+   $title = "Guide a user through a human-reviewed Copilot SDLC workflow"
+   $bodyFile = "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
+   gh pr create --base $baseBranch --head $branch --title $title --body-file $bodyFile
+   ```
+
+   Record the command's actual result. Verify the created PR by reading it back:
+
+   ```powershell
+   gh pr view $branch --json url,title,state,headRefName,baseRefName
+   gh pr checks $branch
+   ```
+
+   Confirm the returned URL, title, state, head, and base match the intended PR before
+   recording the URL in `documentation-links.md`. Record the check output separately:
+   PR read-back proves the PR exists, not that CI passed. If checks are pending, keep CI
+   `Pending`; report `Passed` only after fetched checks show success. If PR creation
+   times out or returns an ambiguous result, first look up the PR by head branch with
+   `gh pr list --head $branch --state all`; do not blindly retry and create a duplicate.
+7. Record the verified PR URL in `documentation-links.md` and the fetched CI result in
+   `verify-results.md`, naming the PR head SHA to which that result applies:
+
+   ```powershell
+   gh pr view $branch --json url,headRefOid,state
+   gh pr checks $branch
+   ```
+
+   Update `pr-summary.md` with the verified link/status if needed. Run final document
+   validation after these edits. If you want these updates included in the PR, show the
+   exact changed paths and diff, obtain approval to commit them, then stage only those
+   files:
+
+   ```powershell
+   git add "ai-pipeline/generatedDocs/runs/$runId/documentation-links.md" `
+     "ai-pipeline/generatedDocs/runs/$runId/verify-results.md" `
+     "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
+   git diff --cached --check
+   git diff --cached
+   # Stop for human review and approval before committing.
+   git commit -m "docs: record verified PR and CI status" `
+     -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+   ```
+
+   A commit must only state CI results actually fetched; identify the SHA they refer to.
+   Obtain separate approval before pushing this follow-up commit:
+
+   ```powershell
+   git push origin $branch
+   gh pr view $branch --json url,headRefOid,state
+   gh pr checks $branch
+   ```
+
+   A push may trigger new checks. Fetch them again and record their outcome against the
+   returned head SHA; do not carry a previous SHA's `Passed` status forward. If you
+   update the verification record after fetching the new status, rerun the document
+   validator and include that reviewed update in a separately approved commit/push.
+   When the PR body should reflect the final summary, show its proposed contents and
+   ask for approval before updating it:
+
+   ```powershell
+   gh pr edit $branch --body-file "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
+   gh pr view $branch --json url,title,body
+   ```
+
+   Verify the fetched PR body contains the intended summary. Do not claim a body update
+   succeeded unless the read-back confirms it.
+8. A human reviewer opens the verified PR URL in GitHub, checks the base/head branches,
+   diff, required reviews, and latest check status, and submits an approval. The human
+   may then use GitHub's **Merge pull request** control if repository policy permits;
+   never merge automatically or use `gh pr merge` for this workflow. After the human
+   merge, read back and record the actual state if authorized:
+
+   ```powershell
+   gh pr view $branch --json url,state,mergedAt,mergeCommit
+   ```
+
+   Record a merge only when the returned state and merge metadata confirm it. If the
+   PR is not merged, leave it open and report the actual state.
 
 ## 8. Evidence, quality gates, and safe reruns
 
