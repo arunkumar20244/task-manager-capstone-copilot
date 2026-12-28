@@ -20,6 +20,32 @@ must exist inside the repository. Common secret filenames such as `.env`, tokens
 SSH keys, and package-manager auth files are rejected. Every new capture uses exclusive file
 creation: an existing manifest is never overwritten.
 
+## Activity events
+
+The local gates write phase or check start/end events to
+`ai-pipeline/evidence/runs/<run-id>/activity/`. Each event is a separate JSON file
+created exclusively, so a later event does not replace an earlier one. Events contain
+the run and stage, event type, timestamp, outcome, sanitized check identifier and exit
+code where applicable, plus artifact paths, byte lengths, and hashes when captured.
+They do not contain raw prompts, model responses, tool/MCP payloads, command output,
+credentials, or reviewer names.
+
+The `Verify`, `Docs`, `Evidence`, and actual `Setup` gates record their check or phase
+results. A `-WhatIf` preview does not create activity events. For Copilot-managed
+phases, approvals, manually run checks, and generated artifacts, use the logger:
+
+```powershell
+npm run activity:log -- --run-id documentation-sync-01 --stage requirements --event phase-start
+npm run activity:log -- --run-id documentation-sync-01 --stage requirements --event phase-end --outcome completed
+npm run activity:log -- --run-id documentation-sync-01 --stage requirements --event approval --outcome approved
+npm run activity:log -- --run-id documentation-sync-01 --stage requirements --event artifact --file ai-pipeline\generatedDocs\runs\documentation-sync-01\requirements.md
+```
+
+For a manually executed check, write `check-start` and `check-end` events with the same
+`--check-id`; use `--outcome passed`, `failed`, `blocked`, or `not-run` and include
+`--exit-code` only when one exists. Activity records remain local and Git-ignored by
+default until the operator deletes them. If logging fails, the command reports failure.
+
 ## Evidence folder contents
 
 Useful, minimized evidence includes exact verification logs, sanitized Playwright

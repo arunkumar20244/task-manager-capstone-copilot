@@ -5,8 +5,8 @@
 The deliverable is a local-first GitHub Copilot workflow, not a long-running service.
 Copilot Chat executes focused, approval-gated stages using checked-in Markdown
 configuration. Small Node.js utilities validate the configuration, build an inventory,
-and preserve tamper-evident evidence metadata. Optional Atlassian MCP and GitHub CLI
-connect approved outputs to external project systems.
+record run activity, and preserve tamper-evident evidence metadata. Optional Atlassian
+MCP and GitHub CLI connect approved outputs to external project systems.
 
 Application/feature code is developed under root `src/`. Pipeline utilities, document
 templates, and per-run documentation live under `ai-pipeline/`. Root `.github/` retains
@@ -24,6 +24,8 @@ flowchart LR
     A --> T[Target project code and tests]
     T --> V
     D --> E[Evidence manifest / SHA-256]
+    O --> L[Run-scoped activity events]
+    V --> L
     A -->|Approved, optional| J[Jira and Confluence MCP]
     A -->|Approved, optional| G[Git / GitHub CLI pull request]
     J -->|Fetch and verify| D
@@ -43,6 +45,7 @@ flowchart LR
 | `ai-pipeline/scripts/build.mjs` | Checks required root Copilot configuration and pipeline assets; writes a deterministic manifest under `ai-pipeline/dist/`. |
 | `ai-pipeline/scripts/validate-docs.mjs` | Checks for all ten nonempty phase, PR, and link deliverables. |
 | `ai-pipeline/scripts/capture-evidence.mjs` | Records SHA-256 and metadata for explicitly selected repository files; does not copy contents. |
+| `ai-pipeline/scripts/activity-log.mjs` | Records phase, approval, check, and artifact-reference events as separate run-local JSON metadata files. |
 | `ai-pipeline/tests/` | Built-in Node test runner coverage without third-party dependencies. |
 | `ai-pipeline/templates/` | Reusable stage, changelog, PR, and external-link document templates. |
 | `.vscode/mcp.json` | Optional root-level VS Code Atlassian MCP connection configuration. |
@@ -76,6 +79,9 @@ flowchart LR
   authenticated `gh` CLI.
 - **Evidence stores hashes, not file payloads:** evidence can establish which artifacts
   were inspected without turning the evidence manifest into a secret archive.
+- **Activity events are metadata-only:** phase/check status, timestamps, exit codes, and
+  artifact hashes are recorded locally; prompts, tool payloads, and command output are
+  excluded. Each event uses exclusive file creation so later events do not replace earlier ones.
 - **Human gate before implementation and release:** architecture approval precedes code;
   external side effects and merge are user/reviewer-controlled.
 - **Explicit unavailable-state reporting:** not configured, failed, pending, and verified
@@ -87,4 +93,5 @@ Missing phase outputs or pipeline assets return a nonzero validation/build exit 
 An unavailable MCP server or `gh` CLI blocks the relevant integration stage only;
 local artifact generation remains available and the limitation is documented. Invalid
 evidence input is rejected before writing a manifest. A failed test blocks a passing
-verification result.
+verification result. If an activity event cannot be safely persisted, the gate reports
+failure instead of claiming the event or check was recorded.

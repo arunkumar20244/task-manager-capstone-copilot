@@ -10,6 +10,11 @@
 - Keep each workflow run under `ai-pipeline/generatedDocs/runs/<run-id>/`. Never mix story outputs
   or overwrite another run; document the actual source story. Keep approved
   requirements and delivery artifacts suitable for a human-reviewed Git commit.
+- Record each actual phase start/end, explicit approval decision, supported check outcome,
+  and produced artifact reference using `npm run activity:log`; supported local gates
+  record their checks automatically. Record manually run checks explicitly. Use only
+  sanitized metadata and artifact hashes—never prompts, full responses, raw tool
+  payloads, command output, or secrets. See `ai-pipeline/evidence/README.md`.
 - Use one stage agent/skill at a time. Pause for the documented human approval gates;
   architecture/design review must precede implementation and human review must precede
   PR publication or merge.

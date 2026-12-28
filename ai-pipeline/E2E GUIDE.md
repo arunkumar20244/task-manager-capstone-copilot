@@ -323,9 +323,12 @@ $runId = "my-story-2026-12-28"  # Use the actual run ID
 & $gate -Gate Verify -RunId $runId
 ```
 
-`Verify` runs the existing `npm run verify` command (build, then tests) and reports
-failures as failures. To run build or tests separately, use `npm run build` or
-`npm test` directly. After all ten run documents exist, run the document gate:
+`Verify` runs build and tests separately, recording each command's start, exit status,
+and outcome. `Docs` records the document-validation result. Failures remain failures,
+and a failed build records tests as not run. To run checks outside the gate, record
+them explicitly with `npm run activity:log` as described in
+[`evidence/README.md`](evidence/README.md). After all ten run documents exist, run the
+document gate:
 
 ```powershell
 $runId = "my-story-2026-12-28"
@@ -338,8 +341,8 @@ each story criterion against evidence in `verify-results.md` and obtain human ap
 For optional hash-only evidence capture, use the `Evidence` gate in section 6. The
 script does not run Copilot skills, make approval decisions, stage or commit files,
 push branches, create PRs, or write to Jira/Confluence.
-Use `-WhatIf` to preview validation or evidence gates without running them or writing
-an evidence manifest.
+Use `-WhatIf` to preview gates without running them or writing evidence manifests or
+activity events.
 
 For release, VS Code users can select
 `../.github/prompts/sdlc-release.prompt.md`; CLI users select the orchestrator with
@@ -545,10 +548,12 @@ Use this only after all preceding gates are complete and approved.
   or empty files without manufacturing a success result.
 - `ai-pipeline/generatedDocs/runs/` outputs are visible to Git for requirements/PR
   traceability; commit them only after human review and redaction.
-  `ai-pipeline/evidence/runs/` manifests stay ignored by default and can be committed
-  only when explicitly approved.
+  `ai-pipeline/evidence/runs/` manifests and activity events stay ignored by default
+  and can be committed only when explicitly approved.
 - Evidence manifests contain filenames, byte counts, SHA-256 digests, run/stage labels,
-  and capture time—not file contents or secrets.
+  and capture time—not file contents or secrets. Activity event files capture phase,
+  approval, check, and artifact metadata only; they exclude prompts, raw tool payloads,
+  and command output.
 - Do not overwrite or reuse a run directory for a different story. Create a new run ID
   and verify that each external update targets the correct issue/page.
 

@@ -32,13 +32,18 @@ Coordinate, do not bypass, the eight focused stage agents.
    merge. Do not assume silence means approval.
 5. Do not start implementation until approved requirements, architecture, and design
    review are complete. Do not report a stage complete without its output and checks.
-6. Record blockers, failed checks, unavailable integrations, and unverified links
+6. Record a phase-start event before each phase and a truthful phase-end event after
+   it. Record explicit approval decisions and artifact paths/hashes. Supported local
+   gates log check outcomes automatically; log manually run checks explicitly. Use
+   `npm run activity:log` as documented in `ai-pipeline/evidence/README.md`; never
+   include raw prompts, responses, tool payloads, command output, or secrets.
+7. Record blockers, failed checks, unavailable integrations, and unverified links
    accurately. Local Markdown completion does not imply external publication.
-7. Run `npm run verify` and
+8. Run `npm run verify` and
    `npm run validate:docs -- ai-pipeline/generatedDocs/runs/<run-id>` at
    the appropriate verification gate; include actual command results in the run.
    Confirm GitHub Actions checks before claiming PR CI passed.
-8. Never merge a pull request. The human reviewer owns final approval and merge.
+9. Never merge a pull request. The human reviewer owns final approval and merge.
 
 Begin by summarizing known scope and asking for missing information; do not perform
 external mutations in the initial discovery step.

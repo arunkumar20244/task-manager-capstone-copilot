@@ -38,7 +38,8 @@ traceable Markdown and enable optional, verified Jira/Confluence and GitHub PR l
   without hard-coded credentials; fetch/read external resources after writes to verify
   the result.
 - **FR-10 Traceability:** organize deliverables by unique run ID and provide local
-  evidence manifests with paths, lengths, timestamps, and SHA-256 digests.
+  evidence manifests with paths, lengths, timestamps, and SHA-256 digests. Record
+  phase, approval, check, and artifact events as run-scoped local activity metadata.
 - **FR-11 Validation:** provide runnable build/test/document-validation commands and
   fail clearly when required agents/configuration or phase outputs are missing.
 - **FR-12 Human control:** ask before material decisions, external writes, branch
@@ -73,7 +74,9 @@ traceable Markdown and enable optional, verified Jira/Confluence and GitHub PR l
 7. Document validation checks all ten required phase, PR, changelog, and link outputs
     and returns a failing exit code for missing or empty documents.
 8. Evidence capture hashes real repository files without copying their contents,
-   refuses sensitive paths, and never overwrites an existing run manifest.
+   refuses sensitive paths, and never overwrites an existing run manifest. Activity
+   events are individually persisted without overwriting prior events and contain no
+   raw prompts, tool payloads, command output, or credentials.
 9. The optional Atlassian integration is documented without checked-in credentials;
    GitHub PR creation requires an authenticated CLI and human approval.
 10. Phase output, changelog, external-links, and PR templates have explicit sections
