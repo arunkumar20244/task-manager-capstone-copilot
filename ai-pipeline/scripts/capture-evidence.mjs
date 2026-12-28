@@ -1,17 +1,12 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { lstat, mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordActivityEvent } from "./activity-log.mjs";
+import { inspectEvidenceFile } from "./evidence-utils.mjs";
 
 const projectRoot = await realpath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".."));
-const sensitiveName = /(^|[._-])(env|secret|secrets|token|tokens|credential|credentials|password|passwd|api[-_]?key|access[-_]?key|auth[-_]?token|private[-_]?key|id_(rsa|ed25519)|ssh|aws|kubeconfig|netrc|npmrc|pypirc)([._-]|$)/i;
 const safeRunId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const safeStage = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
-
-function containsSensitiveSegment(value) {
-  return value.split(/[\\/]/).some((part) => sensitiveName.test(part));
-}
 
 export function parseArguments(args) {
   const parsed = { files: [] };
@@ -55,42 +50,7 @@ export async function captureEvidence({ runId, stage, files }, root = projectRoo
   const canonicalRoot = await realpath(root);
   const artifacts = [];
   for (const file of files) {
-    if (typeof file !== "string" || path.isAbsolute(file)
-      || containsSensitiveSegment(file)) {
-      throw new Error(`Refusing unsafe evidence path: ${file}`);
-    }
-    const candidate = path.resolve(canonicalRoot, file);
-    const candidateRelative = path.relative(canonicalRoot, candidate);
-    if (!candidateRelative || candidateRelative.startsWith(`..${path.sep}`)
-      || candidateRelative === ".." || path.isAbsolute(candidateRelative)) {
-      throw new Error(`Evidence path must refer to a file inside the repository: ${file}`);
-    }
-    let canonical;
-    try {
-      canonical = await realpath(candidate);
-    } catch {
-      throw new Error(`Evidence file does not exist: ${file}`);
-    }
-    const relative = path.relative(canonicalRoot, canonical);
-    if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) {
-      throw new Error(`Evidence path must refer to a file inside the repository: ${file}`);
-    }
-    if (containsSensitiveSegment(relative)) {
-      throw new Error(`Refusing unsafe evidence path: ${file}`);
-    }
-    const info = await lstat(canonical);
-    if (!info.isFile()) throw new Error(`Evidence path must be a regular file: ${file}`);
-    const hash = createHash("sha256");
-    let bytes = 0;
-    for await (const chunk of createReadStream(canonical)) {
-      hash.update(chunk);
-      bytes += chunk.length;
-    }
-    artifacts.push({
-      path: relative.split(path.sep).join("/"),
-      bytes,
-      sha256: hash.digest("hex")
-    });
+    artifacts.push(await inspectEvidenceFile(file, canonicalRoot));
   }
 
   const timestamp = now.toISOString();
@@ -100,6 +60,7 @@ export async function captureEvidence({ runId, stage, files }, root = projectRoo
   await mkdir(outputDirectory, { recursive: true });
   const output = path.join(outputDirectory, `${stage}-${stamp}.json`);
   await writeFile(output, `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx" });
+  await recordActivityEvent({ runId, stage, event: "artifact", files }, canonicalRoot, now);
   return { output, manifest };
 }
 

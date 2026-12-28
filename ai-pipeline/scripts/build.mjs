@@ -28,6 +28,8 @@ export const requiredTemplates = [
   "pr-summary.md"
 ];
 
+export const requiredActivityScripts = ["activity-log.mjs", "evidence-utils.mjs"];
+
 async function listFiles(directory, suffix) {
   return (await readdir(directory, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && entry.name.endsWith(suffix))
@@ -40,6 +42,7 @@ export async function build(root = projectRoot) {
   const skillDirectory = path.join(root, ".github", "skills");
   const promptDirectory = path.join(root, ".github", "prompts");
   const templateDirectory = path.join(root, "ai-pipeline", "templates");
+  const scriptDirectory = path.join(root, "ai-pipeline", "scripts");
   const mcpPath = path.join(root, ".vscode", "mcp.json");
   const agentFiles = await listFiles(agentDirectory, ".agent.md");
   const skillNames = (await readdir(skillDirectory, { withFileTypes: true }))
@@ -62,6 +65,14 @@ export async function build(root = projectRoot) {
     .filter((prompt) => !promptFiles.includes(prompt));
   const templateFiles = await listFiles(templateDirectory, ".md");
   const missingTemplates = requiredTemplates.filter((template) => !templateFiles.includes(template));
+  const missingActivityScripts = [];
+  for (const script of requiredActivityScripts) {
+    try {
+      await access(path.join(scriptDirectory, script));
+    } catch {
+      missingActivityScripts.push(script);
+    }
+  }
   try {
     await access(path.join(agentDirectory, "sdlc-orchestrator.agent.md"));
   } catch {
@@ -83,13 +94,14 @@ export async function build(root = projectRoot) {
     }
   }
   if (missingAgents.length || missingSkills.length || invalidSkills.length || missingPrompts.length
-    || missingTemplates.length || missingGuidance.length) {
+    || missingTemplates.length || missingActivityScripts.length || missingGuidance.length) {
     const details = [
       missingAgents.length && `agents: ${missingAgents.join(", ")}`,
       missingSkills.length && `skills: ${missingSkills.join(", ")}`,
       invalidSkills.length && `skills missing SKILL.md: ${invalidSkills.join(", ")}`,
       missingPrompts.length && `prompts: ${missingPrompts.join(", ")}`,
       missingTemplates.length && `templates: ${missingTemplates.join(", ")}`,
+      missingActivityScripts.length && `activity scripts: ${missingActivityScripts.join(", ")}`,
       missingGuidance.length && `guidance/configuration: ${missingGuidance.join(", ")}`
     ].filter(Boolean).join("; ");
     throw new Error(`Required pipeline assets are missing (${details}).`);
@@ -114,6 +126,8 @@ export async function build(root = projectRoot) {
       skill: `.github/skills/${name}/SKILL.md`
     })),
     templates: requiredTemplates.map((name) => `ai-pipeline/templates/${name}`),
+    activityLogger: "ai-pipeline/scripts/activity-log.mjs",
+    evidenceUtilities: "ai-pipeline/scripts/evidence-utils.mjs",
     orchestrator: ".github/agents/sdlc-orchestrator.agent.md",
     prompts: promptFiles.map((file) => `.github/prompts/${file}`),
     mcpConfiguration: ".vscode/mcp.json",

@@ -27,11 +27,90 @@ function Invoke-CheckedCommand {
     [string[]]$Arguments
   )
 
+  $script:LastCommandExitCode = $null
   $output = & $Executable @Arguments
   $exitCode = $LASTEXITCODE
+  $script:LastCommandExitCode = $exitCode
   if ($exitCode -ne 0) {
     throw "$Executable failed with exit code $exitCode."
   }
+  return $output
+}
+
+function Write-ActivityEvent {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$Event,
+
+    [Parameter(Mandatory = $true)]
+    [string]$Stage,
+
+    [string]$Outcome,
+
+    [string]$CheckId,
+
+    [string[]]$Files = @(),
+
+    [int]$ExitCode = -1
+  )
+
+  $arguments = @(
+    "ai-pipeline\scripts\activity-log.mjs",
+    "--run-id", $RunId,
+    "--stage", $Stage,
+    "--event", $Event
+  )
+  if ($PSBoundParameters.ContainsKey("Outcome")) {
+    $arguments += @("--outcome", $Outcome)
+  }
+  if ($PSBoundParameters.ContainsKey("CheckId")) {
+    $arguments += @("--check-id", $CheckId)
+  }
+  foreach ($filePath in $Files) {
+    $arguments += @("--file", $filePath)
+  }
+  if ($ExitCode -ge 0) {
+    $arguments += @("--exit-code", "$ExitCode")
+  }
+  & node @arguments | Out-Host
+  if ($LASTEXITCODE -ne 0) {
+    throw "Activity logging failed for $Event on stage $Stage."
+  }
+}
+
+function Invoke-LoggedCheck {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$CheckId,
+
+    [Parameter(Mandatory = $true)]
+    [string]$Stage,
+
+    [Parameter(Mandatory = $true)]
+    [scriptblock]$Action
+  )
+
+  Write-ActivityEvent -Event "check-start" -Stage $Stage -CheckId $CheckId
+  $script:LastCommandExitCode = $null
+  try {
+    $output = & $Action
+  }
+  catch {
+    $checkFailure = $_
+    try {
+      if ($null -ne $script:LastCommandExitCode) {
+        Write-ActivityEvent -Event "check-end" -Stage $Stage -CheckId $CheckId -Outcome "failed" -ExitCode $script:LastCommandExitCode
+      }
+      else {
+        Write-ActivityEvent -Event "check-end" -Stage $Stage -CheckId $CheckId -Outcome "failed"
+      }
+    }
+    catch {
+      throw "Check failed and its failure could not be recorded in the activity log."
+    }
+    throw $checkFailure
+  }
+  Write-ActivityEvent -Event "check-end" -Stage $Stage -CheckId $CheckId -Outcome "passed" -ExitCode 0
   return $output
 }
 
@@ -81,44 +160,74 @@ try {
       }
 
       if ($PSCmdlet.ShouldProcess("$BaseBranch -> $targetBranch", "fetch origin, fast-forward the base branch, and create the feature branch")) {
-        [void](Invoke-CheckedCommand -Executable "git" -Arguments @("fetch", "origin"))
-        if (Test-GitRef -Reference "refs/remotes/origin/$targetBranch") {
-          throw "Remote branch origin/$targetBranch already exists. Inspect it before continuing."
-        }
+        Write-ActivityEvent -Event "phase-start" -Stage "setup"
+        try {
+          [void](Invoke-CheckedCommand -Executable "git" -Arguments @("fetch", "origin"))
+          if (Test-GitRef -Reference "refs/remotes/origin/$targetBranch") {
+            throw "Remote branch origin/$targetBranch already exists. Inspect it before continuing."
+          }
 
-        if (Test-GitRef -Reference "refs/heads/$BaseBranch") {
-          [void](Invoke-CheckedCommand -Executable "git" -Arguments @("switch", $BaseBranch))
+          if (Test-GitRef -Reference "refs/heads/$BaseBranch") {
+            [void](Invoke-CheckedCommand -Executable "git" -Arguments @("switch", $BaseBranch))
+          }
+          else {
+            [void](Invoke-CheckedCommand -Executable "git" -Arguments @("switch", "--track", "--create", $BaseBranch, "origin/$BaseBranch"))
+          }
+          [void](Invoke-CheckedCommand -Executable "git" -Arguments @("pull", "--ff-only", "origin", $BaseBranch))
+          [void](Invoke-CheckedCommand -Executable "git" -Arguments @("switch", "--create", $targetBranch))
+          Write-ActivityEvent -Event "phase-end" -Stage "setup" -Outcome "completed"
+          Write-Host "Created $targetBranch from origin/$BaseBranch."
         }
-        else {
-          [void](Invoke-CheckedCommand -Executable "git" -Arguments @("switch", "--track", "--create", $BaseBranch, "origin/$BaseBranch"))
+        catch {
+          try {
+            Write-ActivityEvent -Event "phase-end" -Stage "setup" -Outcome "failed"
+          }
+          catch {
+            throw "Setup failed and its failure could not be recorded in the activity log."
+          }
+          throw
         }
-        [void](Invoke-CheckedCommand -Executable "git" -Arguments @("pull", "--ff-only", "origin", $BaseBranch))
-        [void](Invoke-CheckedCommand -Executable "git" -Arguments @("switch", "--create", $targetBranch))
-        Write-Host "Created $targetBranch from origin/$BaseBranch."
+      }
+      elseif (-not $WhatIfPreference) {
+        Write-ActivityEvent -Event "approval" -Stage "setup" -Outcome "rejected"
       }
     }
 
     "Verify" {
       if ($WhatIfPreference) {
-        Write-Host "What if: would run npm run verify for run $RunId."
+        Write-Host "What if: would run build and tests for run $RunId; no activity event was written."
         break
       }
       Write-Host "Running build and test checks for run $RunId."
-      Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "verify") | Out-Host
+      try {
+        Invoke-LoggedCheck -CheckId "build" -Stage "verification" -Action {
+          Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "build")
+          Write-ActivityEvent -Event "artifact" -Stage "verification" -Files @("ai-pipeline/dist/pipeline-manifest.json")
+        } | Out-Host
+      }
+      catch {
+        Write-ActivityEvent -Event "check-end" -Stage "verification" -CheckId "tests" -Outcome "not-run"
+        throw
+      }
+      Invoke-LoggedCheck -CheckId "tests" -Stage "verification" -Action {
+        Invoke-CheckedCommand -Executable "npm" -Arguments @("test")
+      } | Out-Host
       Write-Host "Build and test checks passed."
     }
 
     "Docs" {
       $runDirectory = "ai-pipeline/generatedDocs/runs/$RunId"
-      if (-not (Test-Path -LiteralPath $runDirectory -PathType Container)) {
-        throw "Run directory does not exist: $runDirectory"
-      }
       if ($WhatIfPreference) {
-        Write-Host "What if: would validate documents for run $RunId."
+        Write-Host "What if: would validate documents for run $RunId; no activity event was written."
         break
       }
       Write-Host "Validating documents for run $RunId."
-      Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "validate:docs", "--", $runDirectory) | Out-Host
+      Invoke-LoggedCheck -CheckId "document-validation" -Stage "verification" -Action {
+        if (-not (Test-Path -LiteralPath $runDirectory -PathType Container)) {
+          throw "Run directory does not exist: $runDirectory"
+        }
+        Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "validate:docs", "--", $runDirectory)
+      } | Out-Host
       Write-Host "Document validation passed."
     }
 
@@ -130,12 +239,17 @@ try {
         throw "Evidence requires one or more repository-relative -File paths."
       }
 
-      $arguments = @("run", "capture:evidence", "--", "--run-id", $RunId, "--stage", $Stage)
-      foreach ($filePath in $File) {
-        $arguments += @("--file", $filePath)
-      }
       if ($PSCmdlet.ShouldProcess("ai-pipeline/evidence/runs/$RunId", "capture SHA-256 metadata for $($File.Count) selected file(s)")) {
-        Invoke-CheckedCommand -Executable "npm" -Arguments $arguments | Out-Host
+        Invoke-LoggedCheck -CheckId "evidence-capture" -Stage $Stage -Action {
+          $arguments = @("run", "capture:evidence", "--", "--run-id", $RunId, "--stage", $Stage)
+          foreach ($filePath in $File) {
+            $arguments += @("--file", $filePath)
+          }
+          Invoke-CheckedCommand -Executable "npm" -Arguments $arguments
+        } | Out-Host
+      }
+      elseif (-not $WhatIfPreference) {
+        Write-ActivityEvent -Event "approval" -Stage $Stage -Outcome "rejected"
       }
     }
   }

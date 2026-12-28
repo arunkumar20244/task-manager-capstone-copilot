@@ -9,6 +9,7 @@
     "test": "node --test",
     "validate:docs": "node ai-pipeline/scripts/validate-docs.mjs",
     "capture:evidence": "node ai-pipeline/scripts/capture-evidence.mjs",
+    "activity:log": "node ai-pipeline/scripts/activity-log.mjs",
     "verify": "npm run build && npm test"
   },
   "engines": {
