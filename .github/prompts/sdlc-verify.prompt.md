@@ -1,7 +1,7 @@
 ---
 name: sdlc-verify
 description: Run project checks and validate a completed run's phase artifacts.
-agent: SDLC Verification
+agent: 07 - SDLC Verification
 ---
 
 Verify the current code and documentation run without modifying the story scope. Execute

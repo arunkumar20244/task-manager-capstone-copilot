@@ -1,5 +1,5 @@
 ---
-name: SDLC Verification
+name: 07 - SDLC Verification
 description: Runs and records real code tests, build checks, and pipeline document validation.
 ---
 

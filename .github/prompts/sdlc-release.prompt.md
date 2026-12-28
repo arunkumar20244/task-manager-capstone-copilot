@@ -1,7 +1,7 @@
 ---
 name: sdlc-release
 description: Prepare PR and documentation synchronization after a fully reviewed and verified SDLC run.
-agent: SDLC PR & Documentation Sync
+agent: 08 - SDLC PR & Documentation Sync
 ---
 
 Prepare the PR summary and verify all run deliverables, code-review findings, checks,

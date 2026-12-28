@@ -1,7 +1,7 @@
 ---
 name: sdlc-stage
 description: Run exactly one named SDLC stage in an existing run directory.
-agent: SDLC Orchestrator
+agent: 00 - SDLC Orchestrator
 ---
 
 Run only the requested stage using its focused `.github/agents/sdlc-*.agent.md` agent

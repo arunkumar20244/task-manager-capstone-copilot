@@ -10,7 +10,7 @@ or claims a publication succeeded without verifying it.
 
 1. Follow [E2E GUIDE.md](ai-pipeline/E2E%20GUIDE.md) to configure VS Code, GitHub, and optional
    Atlassian Jira/Confluence access.
-2. Open this folder in VS Code and start the **SDLC Orchestrator** agent.
+2. Open this folder in VS Code and start the **00 - SDLC Orchestrator** agent.
 3. Provide a story (for example, the supplied capstone brief), its source, and any real
    Jira issue key. The orchestrator asks clarifying questions and waits for approvals at
    the documented human gates.

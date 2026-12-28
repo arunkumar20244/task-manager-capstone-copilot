@@ -1,7 +1,7 @@
 ---
 name: sdlc-start
 description: Start a human-reviewed SDLC run from a real story or supplied requirements.
-agent: SDLC Orchestrator
+agent: 00 - SDLC Orchestrator
 ---
 
 Start the eight-stage workflow described in `ai-pipeline/E2E GUIDE.md`. Read the actual
