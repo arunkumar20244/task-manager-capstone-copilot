@@ -8,9 +8,9 @@ configuration. Small Node.js utilities validate the configuration, build an inve
 record run activity, and preserve tamper-evident evidence metadata. Optional Atlassian
 MCP and GitHub CLI connect approved outputs to external project systems.
 
-Application/feature code is developed under root `src/`. Pipeline utilities, document
-templates, and per-run documentation live under `ai-pipeline/`. Root `.github/` retains
-the conventional Copilot discovery points and links its agents to detailed assets in
+Application/feature code is developed under root `src/`. Copilot pipeline utilities,
+tests, templates, and lifecycle documentation live under root `.github/` alongside the
+standard Copilot discovery assets. Per-run documentation and evidence remain under
 `ai-pipeline/`.
 
 ## Components and responsibilities
@@ -35,20 +35,22 @@ flowchart LR
 
 | Component | Responsibility |
 | --- | --- |
-| `.github/agents/` | Eight focused stages plus a coordinator; kept at repository root for Copilot discovery, with implementation assets linked from `ai-pipeline/`. |
+| `.github/agents/` | Eight focused stages plus a coordinator, kept at repository root for Copilot discovery. |
 | `.github/skills/` | Reusable, detailed stage procedures and evidence/confluence guidance, kept at the root for Copilot discovery. |
 | `.github/instructions/` | Repository-wide quality, path, and safety constraints for Copilot. |
 | `.github/prompts/` | Consistent user-invokable run, stage, verify, and release prompts. |
 | `.github/hooks/` | Optional lightweight workflow-start guidance; no hidden publication or approval side effects. |
 | `src/` | Application code for the capstone or selected user story; kept separate from pipeline tooling. |
 | `ai-pipeline/generatedDocs/runs/<run-id>/` | Isolated Markdown deliverables and truthful external-link record for a single story. |
-| `ai-pipeline/scripts/build.mjs` | Checks required root Copilot configuration and pipeline assets; writes a deterministic manifest under `ai-pipeline/dist/`. |
-| `ai-pipeline/scripts/validate-docs.mjs` | Checks for all ten nonempty phase, PR, and link deliverables. |
-| `ai-pipeline/scripts/capture-evidence.mjs` | Records SHA-256 and metadata for explicitly selected repository files; does not copy contents. |
-| `ai-pipeline/scripts/activity-log.mjs` | Records phase, approval, check, and artifact-reference events as separate run-local JSON metadata files. |
-| `ai-pipeline/tests/` | Built-in Node test runner coverage without third-party dependencies. |
-| `ai-pipeline/templates/` | Reusable stage, changelog, PR, and external-link document templates. |
+| `.github/scripts/build.mjs` | Checks required Copilot configuration and pipeline assets; writes a deterministic manifest under ignored `.github/dist/`. |
+| `.github/scripts/validate-docs.mjs` | Checks for all ten nonempty phase, PR, and link deliverables in the selected run directory. |
+| `.github/scripts/capture-evidence.mjs` | Records SHA-256 and metadata for explicitly selected repository files; does not copy contents. |
+| `.github/scripts/activity-log.mjs` | Records phase, approval, check, and artifact-reference events as separate run-local JSON metadata files. |
+| `.github/tests/` | Built-in Node test runner coverage without third-party dependencies. |
+| `.github/templates/` | Reusable stage, changelog, PR, and external-link document templates. |
+| `.github/docs/` | Lifecycle source documents, the pipeline overview, and end-to-end setup/execution guide. |
 | `.vscode/mcp.json` | Optional root-level VS Code Atlassian MCP connection configuration. |
+| `ai-pipeline/README.md` | Explains retained generated-run and evidence locations. |
 | Atlassian MCP | Optional user-authorized issue/page reads and approved create/update actions. |
 | GitHub CLI (`gh`) | Uses the developer's existing GitHub authentication for explicitly approved PR actions. |
 

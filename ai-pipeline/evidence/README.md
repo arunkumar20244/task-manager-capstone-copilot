@@ -10,7 +10,7 @@ From the repository root, explicitly list the local files to fingerprint:
 
 ```powershell
 npm run capture:evidence -- --run-id documentation-sync-01 --stage verification `
-  --file ai-pipeline/docs/requirements.md `
+  --file .github/docs/requirements.md `
   --file README.md
 ```
 

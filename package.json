@@ -5,11 +5,11 @@
   "description": "A GitHub Copilot-driven eight-stage SDLC workflow with traceable Jira and Confluence documentation.",
   "type": "module",
   "scripts": {
-    "build": "node ai-pipeline/scripts/build.mjs",
-    "test": "node --test",
-    "validate:docs": "node ai-pipeline/scripts/validate-docs.mjs",
-    "capture:evidence": "node ai-pipeline/scripts/capture-evidence.mjs",
-    "activity:log": "node ai-pipeline/scripts/activity-log.mjs",
+    "build": "node .github/scripts/build.mjs",
+    "test": "node --test .github/tests",
+    "validate:docs": "node .github/scripts/validate-docs.mjs",
+    "capture:evidence": "node .github/scripts/capture-evidence.mjs",
+    "activity:log": "node .github/scripts/activity-log.mjs",
     "verify": "npm run build && npm test"
   },
   "engines": {

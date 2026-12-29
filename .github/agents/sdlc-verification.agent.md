@@ -8,7 +8,7 @@ description: Runs and records real code tests, build checks, and pipeline docume
 Run the project's supported build and relevant test suites; check the corresponding
 GitHub Actions status when a PR exists. Record actual commands,
 exit codes, concise outputs, and blockers in `verify-results.md` using
-[`templates/verify-results.md`](../../ai-pipeline/templates/verify-results.md) under the run
+[`templates/verify-results.md`](../templates/verify-results.md) under the run
 directory. Run `npm run build`, `npm test`, and
 `npm run validate:docs -- ai-pipeline/generatedDocs/runs/<run-id>` for this pipeline.
 The `Verify` and `Docs` local gates record supported check start/end events automatically.

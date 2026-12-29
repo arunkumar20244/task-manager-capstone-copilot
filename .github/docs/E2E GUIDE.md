@@ -13,7 +13,8 @@ deliverables are:
 
 Copilot agents, skills, and prompts must remain discoverable under root `.github/` for
 standard VS Code/GitHub Copilot behavior. Their instructions link to the pipeline
-implementation, templates, tests, and workflow documents inside `ai-pipeline/`.
+scripts, templates, tests, and workflow documents inside `.github/`. Generated
+story-specific deliverables and evidence remain under `ai-pipeline/`.
 
 | Stage | Copilot picker name | Agent file | Required output | Human decision |
 | --- | --- | --- | --- | --- |
@@ -55,7 +56,7 @@ and retain the generated Markdown locally.
 4. Optional for Jira and Confluence: obtain access to the correct Atlassian site,
    project, and Confluence space, and configure an Atlassian MCP server with the
    organization's approved authentication method. The bundled
-   [`.vscode/mcp.json`](../.vscode/mcp.json) declares the remote Atlassian MCP endpoint.
+   [`.vscode/mcp.json`](../../.vscode/mcp.json) declares the remote Atlassian MCP endpoint.
    Review VS Code's trust and authorization prompts before connecting.
 
 The Atlassian server can prompt the user to authenticate in the browser. Do not put
@@ -106,7 +107,7 @@ branch:
 ```powershell
 $runId = "my-story-2026-12-28"  # Use a unique run ID
 $baseBranch = "main"            # Replace if the repository uses another base branch
-.\ai-pipeline\scripts\Invoke-SdlcGate.ps1 `
+.\.github\scripts\Invoke-SdlcGate.ps1 `
   -Gate Setup -RunId $runId -BaseBranch $baseBranch
 ```
 
@@ -184,7 +185,7 @@ published.
 2. Start the workflow using the client you have open:
 
    - **VS Code Copilot Chat:** choose **00 - SDLC Orchestrator** in the agent picker, then
-     select `../.github/prompts/sdlc-start.prompt.md` from the prompt picker. Fill in
+     select `../prompts/sdlc-start.prompt.md` from the prompt picker. Fill in
      the story/source, run ID, and target context fields.
    - **GitHub Copilot CLI:** start `copilot` from the repository root, then enter
      `/agent` and select **00 - SDLC Orchestrator**. Send a normal prompt such as:
@@ -261,7 +262,7 @@ orchestrator is selected, but that delegation is model-selected, not guaranteed.
 need a deterministic stage agent, use the manual selection in the table.
 
 VS Code users can instead select **00 - SDLC Orchestrator** and choose
-`../.github/prompts/sdlc-stage.prompt.md`, then provide the stage and run ID. In either
+`../prompts/sdlc-stage.prompt.md`, then provide the stage and run ID. In either
 client, check the output path and review the artifact before approving the gate.
 
 | Gate | Numbered stage agent for manual CLI selection | Optional skill invocation | Required output | Human gate before continuing |
@@ -316,7 +317,7 @@ action at a time; do not combine gates because document validation and evidence 
 have stage prerequisites:
 
 ```powershell
-$gate = ".\ai-pipeline\scripts\Invoke-SdlcGate.ps1"
+$gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
 $runId = "my-story-2026-12-28"  # Use the actual run ID
 
 # Build and run tests
@@ -327,7 +328,7 @@ $runId = "my-story-2026-12-28"  # Use the actual run ID
 and outcome. `Docs` records the document-validation result. Failures remain failures,
 and a failed build records tests as not run. To run checks outside the gate, record
 them explicitly with `npm run activity:log` as described in
-[`evidence/README.md`](evidence/README.md). After all ten run documents exist, run the
+[`evidence/README.md`](../../ai-pipeline/evidence/README.md). After all ten run documents exist, run the
 document gate:
 
 ```powershell
@@ -345,7 +346,7 @@ Use `-WhatIf` to preview gates without running them or writing evidence manifest
 activity events.
 
 For release, VS Code users can select
-`../.github/prompts/sdlc-release.prompt.md`; CLI users select the orchestrator with
+`../prompts/sdlc-release.prompt.md`; CLI users select the orchestrator with
 `/agent 00 - SDLC Orchestrator` and ask it to run PR/documentation sync for the completed run.
 Use this only after all preceding gates are complete and approved.
 
@@ -359,7 +360,7 @@ Use this only after all preceding gates are complete and approved.
    final-document validator is not expected to pass until stage 8:
 
    ```powershell
-   $gate = ".\ai-pipeline\scripts\Invoke-SdlcGate.ps1"
+   $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
    $runId = "my-story-2026-12-28"  # Use the actual run ID
    & $gate -Gate Verify -RunId $runId
    ```
@@ -368,11 +369,11 @@ Use this only after all preceding gates are complete and approved.
    and limitations and keep the verification stage blocked until its acceptance
    criteria are met or a reviewer explicitly accepts the limitation.
 3. Capture sanitized logs, screenshots, reports, and document hashes using the
-   [evidence workflow](evidence/README.md). From the repository root, select only
+   [evidence workflow](../../ai-pipeline/evidence/README.md). From the repository root, select only
    existing, non-sensitive files and use the actual run ID:
 
    ```powershell
-   $gate = ".\ai-pipeline\scripts\Invoke-SdlcGate.ps1"
+   $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
    $runId = "my-story-2026-12-28"  # Use the actual run ID
    & $gate -Gate Evidence -RunId $runId -Stage verification -File @(
      "ai-pipeline/generatedDocs/runs/$runId/verify-results.md",
@@ -403,7 +404,7 @@ Use this only after all preceding gates are complete and approved.
    missing-file failure before this point as a pass. Use the same run ID everywhere:
 
    ```powershell
-   $gate = ".\ai-pipeline\scripts\Invoke-SdlcGate.ps1"
+   $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
    $runId = "my-story-2026-12-28"  # Use the actual run ID
    & $gate -Gate Verify -RunId $runId
    & $gate -Gate Docs -RunId $runId
@@ -424,7 +425,7 @@ Use this only after all preceding gates are complete and approved.
    $branch = git branch --show-current
    $baseBranch = (gh repo view --json defaultBranchRef --jq ".defaultBranchRef.name").Trim()
    # Replace this list with the exact files reviewed for your change.
-   $files = @("ai-pipeline/E2E GUIDE.md")
+   $files = @(".github/docs/E2E GUIDE.md")
    git status --short
    git diff --check
    git diff

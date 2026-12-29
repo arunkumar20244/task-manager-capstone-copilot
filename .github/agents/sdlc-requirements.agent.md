@@ -10,7 +10,7 @@ ambiguous actors, behavior, constraints, or edge cases. Distinguish facts from
 assumptions; never fabricate a Jira issue key.
 
 Write `ai-pipeline/generatedDocs/runs/<run-id>/requirements.md` using
-[`templates/requirements.md`](../../ai-pipeline/templates/requirements.md) and
+[`templates/requirements.md`](../templates/requirements.md) and
 `.github/skills/sdlc-requirements/SKILL.md`. Include source and links, functional and
 non-functional requirements, uniquely numbered measurable acceptance criteria,
 out-of-scope items, assumptions, dependencies, and open questions.

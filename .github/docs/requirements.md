@@ -61,13 +61,14 @@ traceable Markdown and enable optional, verified Jira/Confluence and GitHub PR l
 ## Acceptance criteria
 
 1. A new checkout explains prerequisites, configuration, stage execution, safety gates,
-   evidence, recovery, and completion in `ai-pipeline/E2E GUIDE.md`.
+   evidence, recovery, and completion in `.github/docs/E2E GUIDE.md`.
 2. Eight discoverable Copilot stage agents and reusable skills cover all required
    lifecycle stages, and prompts provide runnable entry points.
 3. Repository instructions describe artifact paths, evidence handling, approvals, and
    secret-safety rules.
-4. Application development has its own `src/` directory; pipeline tooling and documents
-   are grouped in `ai-pipeline/` without breaking Copilot discovery.
+4. Application development has its own `src/` directory; Copilot pipeline tooling,
+   tests, templates, and workflow documents are grouped under `.github/`, while
+   run-scoped outputs and evidence remain in `ai-pipeline/`.
 5. `npm run build` creates a manifest and checks required pipeline assets.
 6. `npm test` passes dependency-free tests for build, evidence, and document-validation
    behavior.

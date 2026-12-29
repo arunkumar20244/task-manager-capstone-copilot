@@ -4,7 +4,7 @@ description: Start a human-reviewed SDLC run from a real story or supplied requi
 agent: 00 - SDLC Orchestrator
 ---
 
-Start the eight-stage workflow described in `ai-pipeline/E2E GUIDE.md`. Read the actual
+Start the eight-stage workflow described in `.github/docs/E2E GUIDE.md`. Read the actual
 story I provide, ask clarifying questions before documenting assumptions, confirm a unique run
 ID, and begin with the requirements stage only. Do not write to Jira/Confluence,
 publish branches, create PRs, or merge without separate explicit approval.

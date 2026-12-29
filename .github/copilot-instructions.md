@@ -1,10 +1,11 @@
 # Repository-wide Copilot instructions
 
-- Follow `ai-pipeline/E2E GUIDE.md`, `ai-pipeline/docs/requirements.md`,
-  `ai-pipeline/docs/architecture.md`, and `ai-pipeline/docs/design-review.md`
+- Follow `.github/docs/E2E GUIDE.md`, `.github/docs/requirements.md`,
+  `.github/docs/architecture.md`, and `.github/docs/design-review.md`
   as the source of truth for this capstone pipeline.
-- Put application and feature code under `src/`; keep pipeline tools and deliverables
-  under `ai-pipeline/`. Root `.github/` files are retained for Copilot discovery.
+- Put application and feature code under `src/`; keep Copilot pipeline code,
+  configuration, templates, and workflow documentation under `.github/`. Keep
+  run-scoped generated documents and evidence under `ai-pipeline/`.
 - Ask questions instead of inventing story details, Jira/Confluence IDs, approvals,
   command output, deployment state, or URLs.
 - Keep each workflow run under `ai-pipeline/generatedDocs/runs/<run-id>/`. Never mix story outputs

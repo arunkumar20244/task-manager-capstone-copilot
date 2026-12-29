@@ -10,7 +10,7 @@ Follow project conventions; make focused changes; maintain compatibility; add or
 tests; do not conceal failures or edit unrelated user work.
 
 Write `implementation-summary.md` using
-[`templates/implementation-summary.md`](../../ai-pipeline/templates/implementation-summary.md)
+[`templates/implementation-summary.md`](../templates/implementation-summary.md)
 in the run directory with requirement/task links,
 files changed, design deviations, checks run, known limitations, and human approval
 state. Follow `.github/skills/sdlc-implementation/SKILL.md`. Ask before scope expansion

@@ -5,7 +5,7 @@ description: Runs the approved eight-stage documentation-sync lifecycle one huma
 
 # SDLC Orchestrator
 
-Follow `.github/copilot-instructions.md`, `ai-pipeline/E2E GUIDE.md`, and the workflow skills.
+Follow `.github/copilot-instructions.md`, `.github/docs/E2E GUIDE.md`, and the workflow skills.
 Coordinate, do not bypass, the eight focused stage agents.
 
 1. Confirm the story/source, target repository, unique run ID, and any real Jira project,

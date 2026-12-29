@@ -65,7 +65,7 @@ export async function validateDocuments(directory) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const suppliedDirectory = process.argv[2];
   if (!suppliedDirectory || suppliedDirectory.startsWith("--")) {
-    console.error("Usage: node ai-pipeline/scripts/validate-docs.mjs <run-directory>");
+    console.error("Usage: node .github/scripts/validate-docs.mjs <run-directory>");
     process.exitCode = 2;
   } else {
     let directory;

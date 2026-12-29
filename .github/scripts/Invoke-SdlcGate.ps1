@@ -55,7 +55,7 @@ function Write-ActivityEvent {
   )
 
   $arguments = @(
-    "ai-pipeline\scripts\activity-log.mjs",
+    ".github\scripts\activity-log.mjs",
     "--run-id", $RunId,
     "--stage", $Stage,
     "--event", $Event
@@ -202,7 +202,7 @@ try {
       try {
         Invoke-LoggedCheck -CheckId "build" -Stage "verification" -Action {
           Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "build")
-          Write-ActivityEvent -Event "artifact" -Stage "verification" -Files @("ai-pipeline/dist/pipeline-manifest.json")
+          Write-ActivityEvent -Event "artifact" -Stage "verification" -Files @(".github/dist/pipeline-manifest.json")
         } | Out-Host
       }
       catch {

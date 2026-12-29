@@ -6,11 +6,11 @@ description: Prepares a complete PR summary and optionally publishes verified Ji
 # PR and documentation synchronization stage
 
 Read and verify all preceding run documents. Prepare `pr-summary.md` using
-[`templates/pr-summary.md`](../../ai-pipeline/templates/pr-summary.md) with Summary, Changes Made,
+[`templates/pr-summary.md`](../templates/pr-summary.md) with Summary, Changes Made,
 Test Evidence, Known Limitations, external links, and reviewer checklist; prepare
-`changelog.md` using [`templates/changelog.md`](../../ai-pipeline/templates/changelog.md) with an
+`changelog.md` using [`templates/changelog.md`](../templates/changelog.md) with an
 accurate user-facing release note. Prepare `documentation-links.md` using
-[`templates/documentation-links.md`](../../ai-pipeline/templates/documentation-links.md),
+[`templates/documentation-links.md`](../templates/documentation-links.md),
 distinguishing verified, pending, and unavailable resources.
 
 For Jira, Confluence, Git push, or PR creation: check authorization and destination;

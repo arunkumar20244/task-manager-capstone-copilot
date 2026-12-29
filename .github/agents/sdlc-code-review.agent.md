@@ -12,7 +12,7 @@ correctness, injection/validation, secret handling, errors, edge-case tests, cla
 duplication, and dependency risk.
 
 Write `code-review-report.md` using
-[`templates/code-review-report.md`](../../ai-pipeline/templates/code-review-report.md)
+[`templates/code-review-report.md`](../templates/code-review-report.md)
 under the run directory, separating confirmed findings
 from questions. Do not claim a clean audit without completing the checklist. Follow
 `.github/skills/sdlc-code-review/SKILL.md`.

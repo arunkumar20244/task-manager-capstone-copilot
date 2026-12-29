@@ -41,8 +41,8 @@ export async function build(root = projectRoot) {
   const agentDirectory = path.join(root, ".github", "agents");
   const skillDirectory = path.join(root, ".github", "skills");
   const promptDirectory = path.join(root, ".github", "prompts");
-  const templateDirectory = path.join(root, "ai-pipeline", "templates");
-  const scriptDirectory = path.join(root, "ai-pipeline", "scripts");
+  const templateDirectory = path.join(root, ".github", "templates");
+  const scriptDirectory = path.join(root, ".github", "scripts");
   const mcpPath = path.join(root, ".vscode", "mcp.json");
   const agentFiles = await listFiles(agentDirectory, ".agent.md");
   const skillNames = (await readdir(skillDirectory, { withFileTypes: true }))
@@ -82,6 +82,7 @@ export async function build(root = projectRoot) {
     ".github/copilot-instructions.md",
     ".github/instructions/sdlc-artifacts.instructions.md",
     ".github/instructions/secure-workflow.instructions.md",
+    ".github/docs/E2E GUIDE.md",
     ".github/workflows/verify.yml",
     ".vscode/mcp.json"
   ];
@@ -125,15 +126,16 @@ export async function build(root = projectRoot) {
       agent: `.github/agents/${name}.agent.md`,
       skill: `.github/skills/${name}/SKILL.md`
     })),
-    templates: requiredTemplates.map((name) => `ai-pipeline/templates/${name}`),
-    activityLogger: "ai-pipeline/scripts/activity-log.mjs",
-    evidenceUtilities: "ai-pipeline/scripts/evidence-utils.mjs",
+    templates: requiredTemplates.map((name) => `.github/templates/${name}`),
+    activityLogger: ".github/scripts/activity-log.mjs",
+    evidenceUtilities: ".github/scripts/evidence-utils.mjs",
     orchestrator: ".github/agents/sdlc-orchestrator.agent.md",
     prompts: promptFiles.map((file) => `.github/prompts/${file}`),
+    documentationGuide: ".github/docs/E2E GUIDE.md",
     mcpConfiguration: ".vscode/mcp.json",
     hookConfiguration: ".github/hooks/sdlc-pipeline.json"
   };
-  const outputDirectory = path.join(root, "ai-pipeline", "dist");
+  const outputDirectory = path.join(root, ".github", "dist");
   await mkdir(outputDirectory, { recursive: true });
   await writeFile(path.join(outputDirectory, "pipeline-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;

@@ -21,7 +21,8 @@ test("build emits a manifest for all eight stage agents, skills, and prompts", a
   await withTemporaryDirectory(async (root) => {
     for (const directory of [
       ".github/agents", ".github/skills", ".github/prompts", ".github/hooks",
-      ".github/instructions", ".github/workflows", ".vscode", "ai-pipeline/templates", "ai-pipeline/scripts"
+      ".github/instructions", ".github/workflows", ".github/docs", ".github/templates",
+      ".github/scripts", ".vscode"
     ]) {
       await mkdir(path.join(root, directory), { recursive: true });
     }
@@ -36,15 +37,16 @@ test("build emits a manifest for all eight stage agents, skills, and prompts", a
       await writeFile(path.join(root, ".github", "prompts", prompt), "# Prompt");
     }
     for (const template of requiredTemplates) {
-      await writeFile(path.join(root, "ai-pipeline", "templates", template), `# ${template}`);
+      await writeFile(path.join(root, ".github", "templates", template), `# ${template}`);
     }
     for (const script of requiredActivityScripts) {
-      await writeFile(path.join(root, "ai-pipeline", "scripts", script), `// ${script}`);
+      await writeFile(path.join(root, ".github", "scripts", script), `// ${script}`);
     }
     for (const guidance of [
       ".github/copilot-instructions.md",
       ".github/instructions/sdlc-artifacts.instructions.md",
       ".github/instructions/secure-workflow.instructions.md",
+      ".github/docs/E2E GUIDE.md",
       ".github/workflows/verify.yml"
     ]) {
       await writeFile(path.join(root, guidance), "# Guidance");
@@ -56,19 +58,21 @@ test("build emits a manifest for all eight stage agents, skills, and prompts", a
     }));
 
     const manifest = await build(root);
-    const saved = JSON.parse(await readFile(path.join(root, "ai-pipeline", "dist", "pipeline-manifest.json"), "utf8"));
+    const saved = JSON.parse(await readFile(path.join(root, ".github", "dist", "pipeline-manifest.json"), "utf8"));
     assert.equal(manifest.stages.length, 8);
     assert.equal(manifest.templates.length, 10);
-    assert.equal(manifest.activityLogger, "ai-pipeline/scripts/activity-log.mjs");
+    assert.equal(manifest.templates[0], ".github/templates/requirements.md");
+    assert.equal(manifest.activityLogger, ".github/scripts/activity-log.mjs");
+    assert.equal(manifest.documentationGuide, ".github/docs/E2E GUIDE.md");
     assert.equal(saved.stages.length, 8);
     assert.deepEqual(saved.stages.map((stage) => stage.name), requiredStages);
-    const activityLogger = path.join(root, "ai-pipeline", "scripts", "activity-log.mjs");
+    const activityLogger = path.join(root, ".github", "scripts", "activity-log.mjs");
     await rm(activityLogger);
     await assert.rejects(build(root), /activity scripts: activity-log\.mjs/);
     await writeFile(activityLogger, "// activity logger");
-    const firstManifest = await readFile(path.join(root, "ai-pipeline", "dist", "pipeline-manifest.json"), "utf8");
+    const firstManifest = await readFile(path.join(root, ".github", "dist", "pipeline-manifest.json"), "utf8");
     await build(root);
-    assert.equal(await readFile(path.join(root, "ai-pipeline", "dist", "pipeline-manifest.json"), "utf8"), firstManifest);
+    assert.equal(await readFile(path.join(root, ".github", "dist", "pipeline-manifest.json"), "utf8"), firstManifest);
   });
 });
 
@@ -76,12 +80,13 @@ test("build fails explicitly when a required stage agent is missing", async () =
   await withTemporaryDirectory(async (root) => {
     for (const directory of [
       ".github/agents", ".github/skills", ".github/prompts", ".github/hooks",
-      ".github/instructions", ".github/workflows", ".vscode", "ai-pipeline/templates", "ai-pipeline/scripts"
+      ".github/instructions", ".github/workflows", ".github/docs", ".github/templates",
+      ".github/scripts", ".vscode"
     ]) {
       await mkdir(path.join(root, directory), { recursive: true });
     }
     for (const script of requiredActivityScripts) {
-      await writeFile(path.join(root, "ai-pipeline", "scripts", script), `// ${script}`);
+      await writeFile(path.join(root, ".github", "scripts", script), `// ${script}`);
     }
     await writeFile(path.join(root, ".github", "hooks", "sdlc-pipeline.json"), JSON.stringify({ version: 1, hooks: {} }));
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.0.0" }));
@@ -94,7 +99,7 @@ test("orchestrator and guide distinguish stage routing from run-directory prefli
     new URL("../../.github/agents/sdlc-orchestrator.agent.md", import.meta.url),
     "utf8"
   );
-  const guide = await readFile(new URL("../E2E GUIDE.md", import.meta.url), "utf8");
+  const guide = await readFile(new URL("../docs/E2E GUIDE.md", import.meta.url), "utf8");
 
   assert.match(orchestrator, /delegate.*?best-effort/s);
   assert.match(orchestrator, /stop before the phase writes[\s\S]*select that numbered agent with `\/agent`/);

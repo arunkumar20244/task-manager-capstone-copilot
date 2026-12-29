@@ -6,7 +6,7 @@ description: Converts the approved, reviewed architecture into a prioritized dep
 # Implementation-planning stage
 
 Read approved requirements, architecture, and design review. Produce
-`impl-plan.md` using [`templates/impl-plan.md`](../../ai-pipeline/templates/impl-plan.md)
+`impl-plan.md` using [`templates/impl-plan.md`](../templates/impl-plan.md)
 in the run
 directory with small ordered tasks, dependencies, acceptance
 criteria, likely code/test paths, risks, estimates only if requested, and blocked work.

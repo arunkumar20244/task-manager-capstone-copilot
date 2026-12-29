@@ -7,7 +7,7 @@ description: Proposes an architecture derived from approved requirements and rec
 
 Read the approved run-scoped `requirements.md`. Do not infer unapproved product
 requirements. Write `architecture.md` using
-[`templates/architecture.md`](../../ai-pipeline/templates/architecture.md)
+[`templates/architecture.md`](../templates/architecture.md)
 to the same run directory with scope, component
 responsibilities, data/control flow, a readable Mermaid diagram, security boundaries,
 failure behavior, technology decisions and alternatives, and traceability back to
