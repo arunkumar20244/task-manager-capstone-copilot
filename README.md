@@ -34,12 +34,33 @@ src/                    Application development code
 .github/dist/           Ignored generated pipeline manifest
 .vscode/mcp.json        Optional Atlassian MCP endpoint
 ai-pipeline/generatedDocs/runs/ Story/run-scoped workflow output
-ai-pipeline/evidence/   Evidence guidance and ignored run metadata
+ai-pipeline/evidence/   Evidence guidance, hashes, and run-scoped activity logs
 ```
 
 Root npm commands (`build`, `test`, `validate:docs`, `capture:evidence`, `activity:log`,
 and `verify`) remain the supported local entry points. Optional Atlassian MCP
 configuration is under `.vscode/`; GitHub operations use the authenticated `gh` CLI.
+
+## Codemie-style structure mapping
+
+The same workflow concerns are present, using Copilot's standard discovery locations
+and keeping runtime records isolated by run:
+
+| Codemie concept | This Copilot solution |
+| --- | --- |
+| Agents | [`.github/agents/`](.github/agents/) |
+| Approvals | Approval decisions recorded as activity events under `ai-pipeline/evidence/runs/<run-id>/activity/` |
+| Evidence | [`ai-pipeline/evidence/`](ai-pipeline/evidence/) |
+| Hooks | [`.github/hooks/`](.github/hooks/) |
+| Logs | Run-scoped activity events under `ai-pipeline/evidence/runs/<run-id>/activity/` |
+| Scripts | [`.github/scripts/`](.github/scripts/) |
+| Skills | [`.github/skills/`](.github/skills/) |
+| Workflows | [`.github/workflows/`](.github/workflows/) |
+
+Approvals and logs are records of a particular run, not reusable configuration, so
+they stay alongside that run's evidence rather than being copied into another
+top-level directory. The GitHub Actions verification workflow and Copilot prompt hook
+are already included.
 
 Never commit `.env`, tokens, customer data, or unredacted screenshots. See the
 [evidence guidance](ai-pipeline/evidence/README.md).

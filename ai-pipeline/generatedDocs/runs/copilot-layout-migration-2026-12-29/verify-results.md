@@ -10,10 +10,15 @@
 
 | Command | Exit code | Result / observed output |
 | --- | --- | --- |
-| `npm run verify` | 0 | Build emitted the manifest for 8 SDLC stages; Node test runner reported 10 tests, 10 passed, 0 failed. |
-| PowerShell parser check for `.github/scripts/Invoke-SdlcGate.ps1` | 0 | Script parsed without executing the gate or making branch changes. |
-| Local Markdown link check over root README, `.github/docs/`, retained `ai-pipeline/` guidance, and migration run documents | 0 | All local Markdown links resolved across 20 files. |
-| `git diff --check HEAD` | 0 | No whitespace errors. |
+| `Invoke-SdlcGate.ps1 -Gate Final -RunId copilot-layout-migration-2026-12-29` | 0 | Build emitted the manifest for 8 SDLC stages; Node test runner reported 13 tests, 13 passed, 0 failed; document validation passed for all 10 run documents. Check/artifact activity was recorded under this run's evidence directory. |
+| PowerShell `Parser::ParseFile` over `.github/scripts/New-SdlcRun.ps1`, `.github/scripts/Invoke-SdlcRelease.ps1`, and `.github/scripts/Invoke-SdlcGate.ps1` | 0 | All three scripts parsed without executing branch or publication actions. |
+| `Invoke-SdlcGate.ps1 -Gate Final -RunId copilot-layout-migration-2026-12-29 -WhatIf` | 0 | Previewed the combined build/test/document gate; no activity event was written. |
+| `Invoke-SdlcRelease.ps1 -Action PullRequestStatus -RunId copilot-layout-migration-2026-12-29 -WhatIf` | 0 | Previewed the current branch PR/CI status read without contacting GitHub or writing activity. |
+| `New-SdlcRun.ps1` creation and `-Continue` exercise with temporary run ID `helper-run-validation-20260624` | 0 | Created and verified the generated-document and evidence/activity directories, resumed the same run, then removed only those temporary directories. |
+| `Invoke-SdlcRelease.ps1 -Action Commit -RunId copilot-layout-migration-2026-12-29 -Files .github/docs/E2E GUIDE.md -Message "docs: preview release helper" -WhatIf` | 0 | Previewed the selected changed guide path; did not stage or commit. |
+| Release-helper path guards for `..\\.git\\config` and `ai-pipeline/evidence/runs/run-x/logs/raw.log` | 0 | Path traversal and raw evidence paths were rejected as expected. |
+| In a disposable local Git fixture: `Invoke-SdlcRelease.ps1 -Action Commit -RunId release-test -Files docs/sample.md -Message "docs: test release helper" -Confirm:$false` | 0 | Only `docs/sample.md` was committed; the required trailer was present, the index/worktree was clean, and separate approval plus successful outcome events were logged. The temporary repository was removed. |
+| `git diff --check` | 0 | No whitespace errors at the last check. |
 | `npm run validate:docs -- ai-pipeline/generatedDocs/runs/copilot-layout-migration-2026-12-29` | 0 | Documentation validation passed for the migration run (10 documents). |
 
 ## Acceptance criteria verification
@@ -35,9 +40,13 @@
 ## Blockers, skipped checks, and limitations
 
 - External Jira/Confluence writes, GitHub PR creation, and merge were not performed.
+- No commit was made to the workspace branch. The commit helper was executed only in
+  the disposable local fixture; branch push, PR creation, and PR body update were not
+  executed.
 - GitHub Actions was not run in this local session.
-- The PowerShell gate was syntax-checked only; its Setup and external Git operations were
-  not executed.
+- The PR status helper was not run against a live GitHub repository/PR. Its external
+  read-back and CI classification remain unverified against live GitHub data.
+- The PowerShell gate's Setup and branch-changing operations were not executed.
 
 ## Overall result
 

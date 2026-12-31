@@ -28,7 +28,12 @@ export const requiredTemplates = [
   "pr-summary.md"
 ];
 
-export const requiredActivityScripts = ["activity-log.mjs", "evidence-utils.mjs"];
+export const requiredActivityScripts = ["activity-log.mjs", "evidence-utils.mjs", "stage-gate.mjs"];
+export const requiredWorkflowScripts = [
+  "Invoke-SdlcGate.ps1",
+  "New-SdlcRun.ps1",
+  "Invoke-SdlcRelease.ps1"
+];
 
 async function listFiles(directory, suffix) {
   return (await readdir(directory, { withFileTypes: true }))
@@ -73,6 +78,14 @@ export async function build(root = projectRoot) {
       missingActivityScripts.push(script);
     }
   }
+  const missingWorkflowScripts = [];
+  for (const script of requiredWorkflowScripts) {
+    try {
+      await access(path.join(scriptDirectory, script));
+    } catch {
+      missingWorkflowScripts.push(script);
+    }
+  }
   try {
     await access(path.join(agentDirectory, "sdlc-orchestrator.agent.md"));
   } catch {
@@ -95,7 +108,7 @@ export async function build(root = projectRoot) {
     }
   }
   if (missingAgents.length || missingSkills.length || invalidSkills.length || missingPrompts.length
-    || missingTemplates.length || missingActivityScripts.length || missingGuidance.length) {
+    || missingTemplates.length || missingActivityScripts.length || missingWorkflowScripts.length || missingGuidance.length) {
     const details = [
       missingAgents.length && `agents: ${missingAgents.join(", ")}`,
       missingSkills.length && `skills: ${missingSkills.join(", ")}`,
@@ -103,6 +116,7 @@ export async function build(root = projectRoot) {
       missingPrompts.length && `prompts: ${missingPrompts.join(", ")}`,
       missingTemplates.length && `templates: ${missingTemplates.join(", ")}`,
       missingActivityScripts.length && `activity scripts: ${missingActivityScripts.join(", ")}`,
+      missingWorkflowScripts.length && `workflow scripts: ${missingWorkflowScripts.join(", ")}`,
       missingGuidance.length && `guidance/configuration: ${missingGuidance.join(", ")}`
     ].filter(Boolean).join("; ");
     throw new Error(`Required pipeline assets are missing (${details}).`);
@@ -129,6 +143,10 @@ export async function build(root = projectRoot) {
     templates: requiredTemplates.map((name) => `.github/templates/${name}`),
     activityLogger: ".github/scripts/activity-log.mjs",
     evidenceUtilities: ".github/scripts/evidence-utils.mjs",
+    stageGate: ".github/scripts/stage-gate.mjs",
+    runSetupScript: ".github/scripts/New-SdlcRun.ps1",
+    localGatesScript: ".github/scripts/Invoke-SdlcGate.ps1",
+    releaseScript: ".github/scripts/Invoke-SdlcRelease.ps1",
     orchestrator: ".github/agents/sdlc-orchestrator.agent.md",
     prompts: promptFiles.map((file) => `.github/prompts/${file}`),
     documentationGuide: ".github/docs/E2E GUIDE.md",

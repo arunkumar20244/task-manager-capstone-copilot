@@ -3,9 +3,16 @@ import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from "node
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { build, requiredActivityScripts, requiredStages, requiredTemplates } from "../scripts/build.mjs";
+import {
+  build,
+  requiredActivityScripts,
+  requiredStages,
+  requiredTemplates,
+  requiredWorkflowScripts
+} from "../scripts/build.mjs";
 import { parseActivityArguments, recordActivityEvent } from "../scripts/activity-log.mjs";
 import { captureEvidence, parseArguments } from "../scripts/capture-evidence.mjs";
+import { parseStageGateArguments, recordStageGate } from "../scripts/stage-gate.mjs";
 import { requiredDocuments, resolveRunDirectory, validateDocuments } from "../scripts/validate-docs.mjs";
 
 async function withTemporaryDirectory(callback) {
@@ -42,6 +49,9 @@ test("build emits a manifest for all eight stage agents, skills, and prompts", a
     for (const script of requiredActivityScripts) {
       await writeFile(path.join(root, ".github", "scripts", script), `// ${script}`);
     }
+    for (const script of requiredWorkflowScripts) {
+      await writeFile(path.join(root, ".github", "scripts", script), `# ${script}`);
+    }
     for (const guidance of [
       ".github/copilot-instructions.md",
       ".github/instructions/sdlc-artifacts.instructions.md",
@@ -63,6 +73,10 @@ test("build emits a manifest for all eight stage agents, skills, and prompts", a
     assert.equal(manifest.templates.length, 10);
     assert.equal(manifest.templates[0], ".github/templates/requirements.md");
     assert.equal(manifest.activityLogger, ".github/scripts/activity-log.mjs");
+    assert.equal(manifest.stageGate, ".github/scripts/stage-gate.mjs");
+    assert.equal(manifest.runSetupScript, ".github/scripts/New-SdlcRun.ps1");
+    assert.equal(manifest.localGatesScript, ".github/scripts/Invoke-SdlcGate.ps1");
+    assert.equal(manifest.releaseScript, ".github/scripts/Invoke-SdlcRelease.ps1");
     assert.equal(manifest.documentationGuide, ".github/docs/E2E GUIDE.md");
     assert.equal(saved.stages.length, 8);
     assert.deepEqual(saved.stages.map((stage) => stage.name), requiredStages);
@@ -70,6 +84,9 @@ test("build emits a manifest for all eight stage agents, skills, and prompts", a
     await rm(activityLogger);
     await assert.rejects(build(root), /activity scripts: activity-log\.mjs/);
     await writeFile(activityLogger, "// activity logger");
+    await rm(path.join(root, ".github", "scripts", "Invoke-SdlcRelease.ps1"));
+    await assert.rejects(build(root), /workflow scripts: Invoke-SdlcRelease\.ps1/);
+    await writeFile(path.join(root, ".github", "scripts", "Invoke-SdlcRelease.ps1"), "# release helper");
     const firstManifest = await readFile(path.join(root, ".github", "dist", "pipeline-manifest.json"), "utf8");
     await build(root);
     assert.equal(await readFile(path.join(root, ".github", "dist", "pipeline-manifest.json"), "utf8"), firstManifest);
@@ -94,23 +111,152 @@ test("build fails explicitly when a required stage agent is missing", async () =
   });
 });
 
-test("orchestrator and guide distinguish stage routing from run-directory preflight", async () => {
+test("orchestrator runs stages sequentially through explicit approval gates", async () => {
   const orchestrator = await readFile(
     new URL("../../.github/agents/sdlc-orchestrator.agent.md", import.meta.url),
     "utf8"
   );
+  const startPrompt = await readFile(
+    new URL("../prompts/sdlc-start.prompt.md", import.meta.url),
+    "utf8"
+  );
   const guide = await readFile(new URL("../docs/E2E GUIDE.md", import.meta.url), "utf8");
+  const releaseHelper = await readFile(new URL("../scripts/Invoke-SdlcRelease.ps1", import.meta.url), "utf8");
 
-  assert.match(orchestrator, /delegate.*?best-effort/s);
-  assert.match(orchestrator, /stop before the phase writes[\s\S]*select that numbered agent with `\/agent`/);
+  assert.match(orchestrator, /Execute requirements, architecture, design review, planning, implementation, code\s+review, verification, and PR\/documentation preparation sequentially/);
+  assert.match(orchestrator, /Otherwise,\s+perform that one phase yourself/);
+  assert.match(orchestrator, /Once approved in this conversation,?\s+automatically continue/);
+  assert.match(orchestrator, /A Jira ticket is not\s+required/);
   assert.match(orchestrator, /Before writing any stage artifact, inspect[\s\S]*Never overwrite artifacts/);
   assert.match(orchestrator, /not an atomic lock/);
 
-  assert.match(guide, /`\/agent` changes the\s+selected agent; `\/sdlc-<stage>` loads a skill but does not change the agent picker/);
-  assert.match(guide, /For deterministic\s+stage-agent selection/);
-  assert.match(guide, /If artifacts already exist, stop and confirm/);
-  assert.match(guide, /does not lock against\s+concurrent writers/);
+  assert.match(startPrompt, /Run the complete eight-stage workflow/);
+  assert.match(startPrompt, /after I explicitly approve, continue with the next stage/);
+  assert.match(guide, /continues in the same conversation after you approve/);
+  assert.match(guide, /You do not need to switch agents or reissue the start prompt/);
+  assert.match(guide, /refuses an existing run unless\s+`-Continue` is supplied/);
+  assert.match(guide, /lock against concurrent writers/);
   assert.match(guide, /activity events/);
+  assert.match(guide, /Full workflow \(recommended\)/);
+  assert.match(guide, /Execute stages individually/);
+  assert.match(guide, /Stage-gate script behavior/);
+  assert.match(guide, /npm run stage:gate/);
+  assert.match(guide, /New-SdlcRun\.ps1/);
+  assert.match(guide, /Invoke-SdlcRelease\.ps1/);
+  assert.match(guide, /-Gate Final -RunId \$runId/);
+  assert.match(guide, /One command replaces separate final build\/test and document-validation commands/);
+  assert.match(guide, /-Action PullRequest/);
+  assert.match(guide, /-Action PullRequestStatus/);
+  assert.match(guide, /pr-summary\.md/);
+  assert.match(guide, /PR approval, and PR\/CI status events are recorded under the run's/);
+  assert.doesNotMatch(guide, /^\s*git add\s/m);
+  assert.doesNotMatch(guide, /\bgh pr create\b/);
+  assert.doesNotMatch(guide, /^\s*gh pr (view|checks|list)\b/m);
+  assert.match(releaseHelper, /SupportsShouldProcess/);
+  assert.match(releaseHelper, /Write-ReleaseApproval/);
+  assert.match(releaseHelper, /"--body-file", \$prSummary/);
+  assert.match(releaseHelper, /function Resolve-BaseBranch/);
+  assert.match(releaseHelper, /"PullRequestStatus" \{/);
+  assert.match(releaseHelper, /"pull-request-ci"/);
+  assert.match(releaseHelper, /if \(\$WhatIfPreference\)[\s\S]{0,180}no activity event was written/);
+
+  for (const stage of [
+    "Stage 1 — Requirements",
+    "Stage 2 — Architecture",
+    "Stage 3 — Design review",
+    "Stage 4 — Implementation plan",
+    "Stage 5 — Implementation",
+    "Stage 6 — Code review",
+    "Stage 7 — Verification",
+    "Stage 8 — PR and documentation preparation"
+  ]) {
+    assert.ok(guide.includes(stage), `E2E guide is missing ${stage}`);
+  }
+});
+
+test("stage gate records starts and approved completions with artifact fingerprints", async () => {
+  await withTemporaryDirectory(async (root) => {
+    const runDirectory = path.join(root, "ai-pipeline", "generatedDocs", "runs", "demo-1");
+    await mkdir(runDirectory, { recursive: true });
+    await writeFile(path.join(runDirectory, "requirements.md"), "Approved acceptance criteria");
+
+    assert.deepEqual(parseStageGateArguments([
+      "--run-id", "demo-1", "--stage", "requirements", "--action", "start"
+    ]), { runId: "demo-1", stage: "requirements", action: "start" });
+    assert.deepEqual(parseStageGateArguments([
+      "--run-id", "demo-1", "--stage", "requirements", "--action", "complete", "--approval", "approved"
+    ]), { runId: "demo-1", stage: "requirements", action: "complete", approval: "approved" });
+    assert.throws(() => parseStageGateArguments([
+      "--run-id", "demo-1", "--stage", "requirements", "--action", "complete"
+    ]), /requires --approval approved/);
+    await assert.rejects(
+      recordStageGate({ runId: "demo-1", stage: "requirements", action: "complete" }, root),
+      /requires explicit approval/
+    );
+    assert.throws(() => parseStageGateArguments([
+      "--run-id", "demo-1", "--stage", "../unsafe", "--action", "start"
+    ]), /--stage/);
+    assert.throws(() => parseStageGateArguments([
+      "--run-id", "demo-1", "--stage", "requirements", "--action", "start", "--approval", "approved"
+    ]), /only be used with --action complete/);
+
+    await recordStageGate({ runId: "demo-1", stage: "requirements", action: "start" }, root);
+    await recordStageGate({
+      runId: "demo-1", stage: "requirements", action: "complete", approval: "approved"
+    }, root);
+    const activityDirectory = path.join(root, "ai-pipeline", "evidence", "runs", "demo-1", "activity");
+    const events = await Promise.all((await readdir(activityDirectory)).map(async (file) => (
+      JSON.parse(await readFile(path.join(activityDirectory, file), "utf8"))
+    )));
+    assert.deepEqual(events.map((event) => event.event).sort(), [
+      "approval", "artifact", "phase-end", "phase-start"
+    ]);
+    const artifact = events.find((event) => event.event === "artifact");
+    assert.equal(artifact.artifacts[0].path, "ai-pipeline/generatedDocs/runs/demo-1/requirements.md");
+    assert.equal(artifact.artifacts[0].bytes, Buffer.byteLength("Approved acceptance criteria"));
+    assert.equal(events.find((event) => event.event === "approval").outcome, "approved");
+    assert.equal(events.find((event) => event.event === "phase-end").outcome, "completed");
+  });
+});
+
+test("stage gate records rejected approvals as blocked phases", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await recordStageGate({ runId: "demo-1", stage: "architecture", action: "rejected" }, root);
+    const activityDirectory = path.join(root, "ai-pipeline", "evidence", "runs", "demo-1", "activity");
+    const events = await Promise.all((await readdir(activityDirectory)).map(async (file) => (
+      JSON.parse(await readFile(path.join(activityDirectory, file), "utf8"))
+    )));
+    assert.equal(events.find((event) => event.event === "approval").outcome, "rejected");
+    assert.equal(events.find((event) => event.event === "phase-end").outcome, "blocked");
+  });
+});
+
+test("stage gate rejects completion when required outputs are missing or empty", async () => {
+  await withTemporaryDirectory(async (root) => {
+    const runDirectory = path.join(root, "ai-pipeline", "generatedDocs", "runs", "demo-1");
+    await mkdir(runDirectory, { recursive: true });
+    await assert.rejects(
+      recordStageGate({
+        runId: "demo-1", stage: "architecture", action: "complete", approval: "approved"
+      }, root),
+      /does not exist/
+    );
+    await writeFile(path.join(runDirectory, "changelog.md"), "Release note");
+    await writeFile(path.join(runDirectory, "pr-summary.md"), "Summary");
+    await writeFile(path.join(runDirectory, "documentation-links.md"), "");
+    await assert.rejects(
+      recordStageGate({
+        runId: "demo-1", stage: "pr-doc-sync", action: "complete", approval: "approved"
+      }, root),
+      /is empty/
+    );
+    await assert.deepEqual(await readdir(path.join(root, "ai-pipeline", "evidence")).catch(() => []), []);
+    await writeFile(path.join(runDirectory, "documentation-links.md"), "Jira: Not configured; Confluence: Not configured");
+    const result = await recordStageGate({
+      runId: "demo-1", stage: "pr-doc-sync", action: "complete", approval: "approved"
+    }, root);
+    assert.equal(result.records[0].artifacts.length, 3);
+  });
 });
 
 test("argument parsing requires a safe run id, stage, and files", () => {

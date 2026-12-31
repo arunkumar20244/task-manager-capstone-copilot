@@ -1,9 +1,8 @@
 # End-to-End Setup & Execution Guide
 
 This guide configures and exercises the supplied Copilot-driven SDLC pipeline from a
-new clone through verified Markdown deliverables and a human-approved GitHub pull
-request. Atlassian publication is optional; the local workflow remains usable when
-Jira/Confluence MCP access is unavailable.
+new clone through verified Markdown deliverables, with GitHub pull request creation
+and Atlassian publication as optional, separately approved release actions.
 
 ## 1. Workflow boundaries and outputs
 
@@ -25,7 +24,7 @@ story-specific deliverables and evidence remain under `ai-pipeline/`.
 | 5. Implementation | `05 - SDLC Implementation` | `sdlc-implementation` | `implementation-summary.md` | Approve code changes |
 | 6. Code review | `06 - SDLC Code Review` | `sdlc-code-review` | `code-review-report.md` | Resolve findings; approve readiness |
 | 7. Verification | `07 - SDLC Verification` | `sdlc-verification` | `verify-results.md` | Confirm tests and document checks pass |
-| 8. PR and documentation sync | `08 - SDLC PR & Documentation Sync` | `sdlc-pr-doc-sync` | `changelog.md`, `pr-summary.md`, `documentation-links.md` | Review and merge PR; confirm external pages |
+| 8. PR and documentation preparation | `08 - SDLC PR & Documentation Sync` | `sdlc-pr-doc-sync` | `changelog.md`, `pr-summary.md`, `documentation-links.md` | Review local content; separately approve any external writes, push, or PR |
 
 The numeric prefixes make the agent picker sort the stages into lifecycle order.
 The orchestrator is named `00 - SDLC Orchestrator` and coordinates the stages.
@@ -34,6 +33,59 @@ The supplied project brief is an example story input, not a Jira issue. Supply a
 issue key only when you have one. Never guess Jira keys, page IDs, PR URLs, approval
 status, test results, or publication state. Mark unavailable systems `Not configured`
 and retain the generated Markdown locally.
+
+### Repository structure
+
+Keep the same functional areas as the Codemie-style workflow, using the locations
+recognized by GitHub Copilot and keeping run data isolated:
+
+| Area | Copilot workflow location |
+| --- | --- |
+| Agents | `.github/agents/` |
+| Approvals and activity logs | `ai-pipeline/evidence/runs/<run-id>/activity/` |
+| Evidence manifests and sanitized run evidence | `ai-pipeline/evidence/runs/<run-id>/` |
+| Hooks | `.github/hooks/` |
+| Scripts | `.github/scripts/` |
+| Skills | `.github/skills/` |
+| Prompts | `.github/prompts/` |
+| Templates, tests, and workflow documentation | `.github/templates/`, `.github/tests/`, and `.github/docs/` |
+| GitHub Actions workflows | `.github/workflows/` |
+| Story deliverables | `ai-pipeline/generatedDocs/runs/<run-id>/` |
+| Application code | `src/` |
+
+Copilot discovery assets stay in the repository-root `.github/` directory. Do not
+create a parallel `copilot/` tree or put these assets under `ai-pipeline/`. Approval
+decisions and activity are run data, so they are recorded with that run's evidence
+instead of in shared approvals or logs folders. Activity records contain sanitized
+metadata; they do not retain prompts, tool responses, or raw command output.
+
+### Execute the complete local workflow
+
+Jira and Confluence are optional. To run the full lifecycle without Jira, provide the
+story as text or a readable file, use a unique run ID, and mark external links
+`Not configured` in `documentation-links.md`. In Copilot Chat, select **00 - SDLC
+Orchestrator** once and choose `.github/prompts/sdlc-start.prompt.md`. The orchestrator
+runs the numbered stage procedures in order, pauses at required approval gates, and
+continues in the same conversation after you approve:
+
+1. Requirements, architecture, design review, and implementation plan.
+2. Implementation, followed by inspection and approval of the actual code diff.
+3. Code review and verification, fixing failures before declaring the run ready.
+4. PR/documentation preparation; external Jira/Confluence writes, branch pushes, and
+   PR creation each require separate approval and read-back verification.
+5. Complete all ten run documents, then run final verification and document validation
+   with one PowerShell gate:
+
+   ```powershell
+   $runId = "my-feature-2026-12-30"  # Use this run's existing ID
+   & .\.github\scripts\Invoke-SdlcGate.ps1 -Gate Final -RunId $runId
+   ```
+
+You do not need to switch agents or reissue the start prompt between stages. At each
+pause, review the presented artifact/findings and explicitly approve or request changes.
+The orchestrator will not continue through an approval gate on silence. A failed check
+or missing output blocks completion; a document-validation pass checks required files
+and headings, not whether requirements are semantically satisfied.
 
 ## 2. Install prerequisites
 
@@ -120,28 +172,26 @@ branches. Preserve and locate those changes before retrying. Do not use this gat
 new local project with no remote.
 
 Only if this is a genuinely new local project with no GitHub repository, ask the owner
-to choose the organization/account and private/public visibility. Review and stage
-specific files (never blindly stage secrets or use `git add .`), commit only after
-human approval, and create the new remote with the approved visibility:
+to choose the organization/account and private/public visibility. Initialize the local
+repository, pass only reviewed file paths to the release helper, then create the new
+remote with the approved visibility:
 
 ```powershell
 git init -b main
-git status --short
-git add README.md package.json package-lock.json src ai-pipeline .github
-git diff --cached --check
-git diff --cached
-# Stop here for human review and approval of the staged content.
-git commit -m "Build Copilot agentic SDLC documentation workflow" `
-  -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+$runId = "repository-bootstrap"
+$release = ".\.github\scripts\Invoke-SdlcRelease.ps1"
+$files = @("README.md", "package.json") # Replace with the exact reviewed file paths
+& $release -Action Commit -RunId $runId -Files $files `
+  -Message "Build Copilot agentic SDLC documentation workflow"
 gh auth status
 gh repo create OWNER/REPOSITORY --private --source . --remote origin --push
 ```
 
-Replace the example paths with the reviewed files that should be published. Omit
-`package-lock.json` if it does not exist. Use `--public` only after the owner explicitly
-approves public visibility. `gh repo create ... --push` creates an external repository
-and pushes data: obtain explicit approval before running it. Do not initialize a second
-repository if the checkout already has a Git remote.
+Replace the example paths with all reviewed files to publish; the helper accepts
+explicit files, not directories. Use `--public` only after the owner explicitly approves
+public visibility. `gh repo create ... --push` creates an external repository and
+pushes data: obtain separate explicit approval before running it. Do not initialize a
+second repository if the checkout already has a Git remote.
 This bootstrap stays separate from the gate script because repository visibility,
 staged file selection, commit, and remote creation each require explicit owner review.
 
@@ -179,31 +229,56 @@ published.
 
 ## 4. Start a run and gather requirements
 
-1. Ensure your source story is readable. Use a real Jira issue if available; otherwise
-   attach or paste the story. The original supplied statement is
+Choose one of two run modes:
+
+- **Full workflow (recommended):** Start **00 - SDLC Orchestrator** once. It executes
+  stages 1–8 in order and waits at each approval gate. Approve or request changes in
+  the same conversation.
+- **Individual stage:** Start the numbered agent for one stage only. Follow the
+  prerequisites and run card in section 5. Running one stage is not approval to start
+  its dependent stage.
+
+1. Prepare a readable story or user-provided requirements. A Jira issue is optional.
+   The original supplied statement is
    `copilot-claude-cursor-capstone-project-stmt-v01.docx` (outside this repository).
-2. Start the workflow using the client you have open:
+2. Choose a unique run ID, such as `my-feature-2026-12-30`. Use only letters, digits,
+   dots, underscores, and hyphens; do not reuse it for another story. Open a
+   PowerShell terminal at the repository root and initialize its run directories:
+
+   ```powershell
+   $runId = "my-feature-2026-12-30"
+   .\.github\scripts\New-SdlcRun.ps1 -RunId $runId
+   ```
+
+   This creates `generatedDocs/runs/<run-id>/` and
+   `evidence/runs/<run-id>/activity/`. It refuses an existing run unless
+   `-Continue` is supplied; use that only after confirming it belongs to the same
+   story. `-WhatIf` previews the directory operation. It does not overwrite files or
+   lock against concurrent writers.
+3. Start the workflow using the client you have open:
 
    - **VS Code Copilot Chat:** choose **00 - SDLC Orchestrator** in the agent picker, then
      select `../prompts/sdlc-start.prompt.md` from the prompt picker. Fill in
      the story/source, run ID, and target context fields.
    - **GitHub Copilot CLI:** start `copilot` from the repository root, then enter
      `/agent` and select **00 - SDLC Orchestrator**. Send a normal prompt such as:
-     `Start the human-reviewed SDLC run for Jira story <actual key and URL>. Use run ID
-     documentation-sync-01. Read the story, ask necessary clarifying questions, and do
-     requirements only. Do not perform external writes.` Replace placeholders with
-     actual values. To use a document, attach or reference it with
+     `Run the complete human-reviewed SDLC workflow for this story: <story text or
+     optional issue reference>. Use run ID documentation-sync-01. Ask necessary
+     clarifying questions, then proceed through the stages in order, pausing only for
+     required approvals. After I approve a gate, continue in this conversation. Do not
+     perform external writes without separate approval.` Replace placeholders with
+     actual values. A Jira ticket is not required. To use a document, attach or reference it with
      `@relative/path/to/story`; if the CLI does not offer a file picker, provide the
      readable repository-relative path in your prompt.
 
-   The selected session agent does not automatically change just because the
-   orchestrator starts another stage. The orchestrator may delegate work to a matching
-   custom-agent subagent, but Copilot CLI delegation is best-effort and the visible
-   agent picker may continue to show **00 - SDLC Orchestrator**. For deterministic
-   stage-agent selection, enter `/agent` before each stage, select the numbered agent
-   shown in the stage table below, then prompt it to perform only that approved stage.
-   A `/sdlc-<stage>` skill invocation loads stage instructions; it does not switch the
-   selected agent.
+   Keep the orchestrator selected for the whole run. It may delegate a stage to its
+   matching custom-agent subagent when supported. If delegation is unavailable, it
+   follows that stage's agent instructions and skill itself, one stage at a time. The
+   visible agent picker may remain on the orchestrator; no manual switch is needed.
+   This is sequential agent orchestration in the Copilot conversation, not a separate
+   durable workflow service. If the client ends the conversation or loses run context,
+   resume the same run ID and ask the orchestrator to inspect the artifacts/activity
+   and continue from the last completed, approved stage.
 
    `/sdlc-start` and `/sdlc-stage` are prompt-file names for clients that expose the
    repository prompt picker; they are **not Copilot CLI slash commands**. In the CLI,
@@ -218,163 +293,350 @@ published.
    Copilot CLI is running in this trusted repository, check `/cwd` and `/env`, then
    restart the CLI from the repository root. `npm run build` also fails if the
    orchestrator agent file is missing.
-3. Give the orchestrator the story, source reference, project context, and known
-   constraints. Answer clarifying questions. Confirm a unique run ID, such as
-   `documentation-sync-01`. Before each stage writes, it must inspect the run
-   directory and target artifact path. If artifacts already exist, stop and confirm
-   whether this is a continuation of the same story or use a fresh run ID; never
-   overwrite another run's files. This procedural preflight does not lock against
-   concurrent writers.
-4. Copilot creates `ai-pipeline/generatedDocs/runs/<run-id>/requirements.md`, with
-   functional and non-functional requirements, measurable acceptance criteria, assumptions, open
-   questions, and links to source material.
-5. Read and approve requirements before advancing. A vague or unresolved requirement
-   remains explicitly open; it is not silently treated as accepted.
-6. Stage and commit the approved requirements on the feature branch when the human
-   approves the commit. Inspect the staged diff and include only this run's reviewed
-   artifacts:
+4. Give the orchestrator the story/source, run ID, target repository/application,
+   constraints, and any optional integrations in scope. Answer clarifying questions.
+   Do not invent issue keys, project IDs, approvals, or URLs.
+5. The first stage creates
+   `ai-pipeline/generatedDocs/runs/<run-id>/requirements.md`. Check its source, scope,
+   numbered functional/non-functional requirements, measurable acceptance criteria,
+   exclusions, assumptions, and open questions. Explicitly approve or request changes.
+   After approval the orchestrator advances to architecture; requirements approval is
+   not approval for implementation.
+6. Stage start/end, approval, check, and artifact metadata belongs in
+   `ai-pipeline/evidence/runs/<run-id>/activity/`. Full orchestration records these
+   events automatically as described in section 5.10. For individual stages, follow
+   the logging commands in that section. Logs do not replace review of the artifacts.
+7. Committing a requirements checkpoint is optional; the orchestrator does not commit
+   files for you. If you choose to commit one, use the parameterized release helper.
+   It refuses an already-staged index, stages only the explicit paths, displays the
+   exact staged diff, and asks separately before staging and committing:
 
    ```powershell
    $runId = "documentation-sync-01"  # Replace with the actual run ID
-   git branch --show-current
-   git status --short
-   git add "ai-pipeline/generatedDocs/runs/$runId/requirements.md"
-   git diff --cached --check
-   git diff --cached
-   # Stop for human review/approval of the exact staged diff before committing.
-   git commit -m "docs: capture approved requirements" `
-     -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+   $release = ".\.github\scripts\Invoke-SdlcRelease.ps1"
+   & $release -Action Commit -RunId $runId `
+     -Files @("ai-pipeline/generatedDocs/runs/$runId/requirements.md") `
+     -Message "docs: capture approved requirements"
    ```
 
-   Replace the example run ID with the actual run ID. If staging shows unrelated files,
-   unstage only those paths with `git restore --staged -- "path/to/unwanted-file"`
-   after confirming the path; do not discard their working-tree contents. For later
-   stage commits, repeat the same review/approval steps and stage only that run's
-   approved artifact paths.
+   Repeat with the exact reviewed paths for later commits. Do not include secrets, raw
+   evidence, or unrelated files. The helper permits only JSON manifests/activity
+   metadata from the ignored evidence tree, and only when explicitly listed. If you
+   decline the commit confirmation, the selected files remain staged for review; the
+   helper never discards working-tree contents.
 
-## 5. Run stages 2–5
+## 5. Execute stages individually
 
-Run exactly one stage gate at a time. Replace `<run-id>` and paths with actual values.
-Selecting an agent and invoking a skill are separate actions: `/agent` changes the
-selected agent; `/sdlc-<stage>` loads a skill but does not change the agent picker.
-Copilot CLI may delegate a stage to a matching custom-agent subagent when the
-orchestrator is selected, but that delegation is model-selected, not guaranteed. If you
-need a deterministic stage agent, use the manual selection in the table.
+Use the playbook below to run one stage or resume an interrupted run. For each stage:
 
-VS Code users can instead select **00 - SDLC Orchestrator** and choose
-`../prompts/sdlc-stage.prompt.md`, then provide the stage and run ID. In either
-client, check the output path and review the artifact before approving the gate.
+1. Confirm every prerequisite and approval in the dependency table.
+2. In the Copilot agent picker or CLI `/agent`, select the numbered agent listed for
+   that stage. Do not select the orchestrator for an isolated stage.
+3. Replace `<run-id>` and other placeholders in the request example, then send it as a
+   normal chat message. In the CLI, skills are optional supporting procedures, not
+   slash commands that select an agent.
+4. Inspect the required artifact and any code diff/check results. Ask for corrections
+   or explicitly approve the stage before starting a dependent stage.
+5. Record the stage and approval as described in section 5.10.
 
-| Gate | Numbered stage agent for manual CLI selection | Optional skill invocation | Required output | Human gate before continuing |
+The alternative **full-workflow** mode is to select **00 - SDLC Orchestrator** and run
+`.github/prompts/sdlc-start.prompt.md` once. It follows the same sequence below and
+continues after each explicit approval; do not manually select stage agents during
+that run.
+
+### 5.1 Stage order and dependencies
+
+For individual-stage runs, execute the **Start gate** before asking the stage agent to
+work. After reviewing its output, execute the **Complete gate** only if you explicitly
+approve it. Replace `$runId` with the PowerShell variable set in section 4. These
+commands only record activity and fingerprint required outputs; they do not execute
+Copilot or decide whether the content is good. In a full orchestrated run, the
+orchestrator records these lifecycle events, so do not run the stage commands manually.
+
+| # / Stage agent | Stage slug | Start gate (before agent) | Complete gate (after approval) | Additional local check |
 | --- | --- | --- | --- | --- |
-| Requirements | `01 - SDLC Requirements` | `/sdlc-requirements` | `requirements.md` | Review and explicitly approve scope and acceptance criteria. |
-| Architecture | `02 - SDLC Architecture` | `/sdlc-architecture` | `architecture.md` | Review and approve architecture before design review/implementation. |
-| Design review | `03 - SDLC Design Review` | `/sdlc-design-review` | `design-review.md` | Accept mitigations and approve; unresolved Critical risks block progression. |
-| Implementation plan | `04 - SDLC Planning` | `/sdlc-planning` | `impl-plan.md` | Review and explicitly approve scope and task dependencies before implementation. |
-| Implementation | `05 - SDLC Implementation` | `/sdlc-implementation` | `implementation-summary.md` plus scoped code/tests | Inspect the actual diff and approve implementation before code review/verification. |
-| Code review | `06 - SDLC Code Review` | `/sdlc-code-review` | `code-review-report.md` | Resolve or explicitly disposition findings; approve review readiness. |
-| Verification | `07 - SDLC Verification` | `/sdlc-verification` | `verify-results.md` | Inspect evidence and results; approve verification. Run final doc validation only when all ten deliverables exist. |
-| PR/documentation preparation | `08 - SDLC PR & Documentation Sync` | `/sdlc-pr-doc-sync` | `changelog.md`, `pr-summary.md`, `documentation-links.md` | Review local content. Approve each external write, branch push, and PR creation separately; never auto-merge. |
+| 1. `01 - SDLC Requirements` | `requirements` | `npm run stage:gate -- --run-id $runId --stage requirements --action start` | `npm run stage:gate -- --run-id $runId --stage requirements --action complete --approval approved` | None |
+| 2. `02 - SDLC Architecture` | `architecture` | `npm run stage:gate -- --run-id $runId --stage architecture --action start` | `npm run stage:gate -- --run-id $runId --stage architecture --action complete --approval approved` | None |
+| 3. `03 - SDLC Design Review` | `design-review` | `npm run stage:gate -- --run-id $runId --stage design-review --action start` | `npm run stage:gate -- --run-id $runId --stage design-review --action complete --approval approved` | None |
+| 4. `04 - SDLC Planning` | `planning` | `npm run stage:gate -- --run-id $runId --stage planning --action start` | `npm run stage:gate -- --run-id $runId --stage planning --action complete --approval approved` | None |
+| 5. `05 - SDLC Implementation` | `implementation` | `npm run stage:gate -- --run-id $runId --stage implementation --action start` | `npm run stage:gate -- --run-id $runId --stage implementation --action complete --approval approved` | Review the source diff and relevant tests |
+| 6. `06 - SDLC Code Review` | `code-review` | `npm run stage:gate -- --run-id $runId --stage code-review --action start` | `npm run stage:gate -- --run-id $runId --stage code-review --action complete --approval approved` | Fix or disposition findings before approval |
+| 7. `07 - SDLC Verification` | `verification` | `npm run stage:gate -- --run-id $runId --stage verification --action start` | `npm run stage:gate -- --run-id $runId --stage verification --action complete --approval approved` | `.\.github\scripts\Invoke-SdlcGate.ps1 -Gate Verify -RunId $runId` |
+| 8. `08 - SDLC PR & Documentation Sync` | `pr-doc-sync` | `npm run stage:gate -- --run-id $runId --stage pr-doc-sync --action start` | `npm run stage:gate -- --run-id $runId --stage pr-doc-sync --action complete --approval approved` | `.\.github\scripts\Invoke-SdlcGate.ps1 -Gate Docs -RunId $runId` after all ten docs exist |
 
-For manual routing, enter `/agent`, select the numbered agent from the table, and
-provide a stage-scoped prompt, for example:
+For a rejected or blocked stage, do not run its Complete gate. Record the truthful
+outcome instead:
 
-```text
-Run only the design review stage for documentation-sync-02. Read the approved
-requirements.md and architecture.md, write only design-review.md, and stop for my
-approval. Do not perform external writes.
+```powershell
+# The user rejected the artifact; the gate records approval=rejected and phase=blocked.
+npm run stage:gate -- --run-id $runId --stage architecture --action rejected
+
+# A prerequisite/check prevented the stage from completing.
+npm run stage:gate -- --run-id $runId --stage verification --action blocked
 ```
 
-For orchestrator routing, keep **00 - SDLC Orchestrator** selected and ask it to run
-only the next approved stage for the given run. It should attempt delegation to the
-matching numbered subagent. If it cannot confirm delegation, it must stop before
-writing and ask you to select the stage agent manually. The active-agent picker can
-still show the orchestrator throughout; this does not prove which agent handled the
-stage.
+All generated Markdown goes in
+`ai-pipeline/generatedDocs/runs/<run-id>/`. Stage files and approval gates are also
+listed at the start of this guide.
 
-Example skill invocation (procedure loading only; it does not change the selected
-agent):
+### 5.2 Stage 1 — Requirements
+
+- **Select:** `01 - SDLC Requirements`.
+- **Provide:** Story text or a readable source file, target project/repository, and
+  known constraints. A Jira issue is optional.
+- **Do:** Clarify actors, desired behavior, scope, errors, data, permissions,
+  compatibility, and non-functional expectations. Answer questions that affect
+  observable behavior or architecture before approving.
+- **Output:** `requirements.md` with source, overview, numbered functional and
+  non-functional requirements, measurable acceptance criteria, exclusions,
+  assumptions/dependencies, and open questions.
+- **Review/gate:** Check every criterion is testable and traces to the supplied story.
+  Request corrections or explicitly approve. Do not advance with material questions
+  unresolved.
+- **Request:**
 
 ```text
-/sdlc-architecture Read the approved requirements for run documentation-sync-01.
-Write only ai-pipeline/generatedDocs/runs/documentation-sync-01/architecture.md.
-Ask if a material question is unresolved. Stop and request my explicit approval.
-Do not perform external writes.
+Run only requirements for run <run-id>. Use this story/source: <story text or readable
+file>. Ask me about material ambiguities, then write only
+ai-pipeline/generatedDocs/runs/<run-id>/requirements.md. Do not invent Jira IDs.
+Present the acceptance criteria and stop for my explicit approval. Do not perform
+external writes.
 ```
 
-If Copilot reports `Skill not found`, run `/skills list` and confirm the project
-`.github/skills` directory is loaded. After adding or changing skills in an active CLI
-session, run `/skills reload`; use `/skills get sdlc-architecture` to inspect a loaded
-skill. Do not look for the orchestrator as a skill: select that custom agent with
-`/agent` and choose **00 - SDLC Orchestrator**. To let the orchestrator coordinate a
-gate, select it with `/agent` and ask in ordinary text to run only the next approved
-stage for the given run.
+### 5.3 Stage 2 — Architecture
 
-### 5.1 Local gates (PowerShell)
+- **Prerequisite:** `requirements.md` exists and its scope/acceptance criteria are
+  approved.
+- **Select/provide:** Select `02 - SDLC Architecture`; give the run ID and identify the
+  approved requirements.
+- **Output:** `architecture.md` with component responsibilities/boundaries,
+  data/control flow, a Mermaid diagram, security/trust boundaries, validation,
+  failure behavior, runtime assumptions, observability, testing, alternatives, and
+  requirement traceability.
+- **Review/gate:** Check decisions trace to requirements, unknowns are labeled, and
+  the diagram matches the described behavior. Approve before design review.
+- **Request:**
 
-From the repository root, use the parameterized gate runner for one deterministic local
-action at a time; do not combine gates because document validation and evidence capture
-have stage prerequisites:
+```text
+Run only architecture for run <run-id>. Read the approved
+ai-pipeline/generatedDocs/runs/<run-id>/requirements.md. Write only
+ai-pipeline/generatedDocs/runs/<run-id>/architecture.md. Cover component boundaries,
+data/control flow, security, failure behavior, testing, alternatives, and requirement
+traceability. Label unknowns instead of guessing. Present key trade-offs and stop for
+my explicit approval. Do not implement code or perform external writes.
+```
+
+### 5.4 Stage 3 — Design review
+
+- **Prerequisite:** Requirements and architecture are approved.
+- **Select/provide:** Select `03 - SDLC Design Review`; identify the approved artifacts.
+- **Do:** Review requirement coverage, security/data boundaries, failure paths,
+  operations, testability, maintainability, and dependencies.
+- **Output:** `design-review.md` with evidence-backed Critical/High/Medium/Low findings,
+  affected requirements/components, mitigations, resolved findings, accepted risks,
+  and approval status. Change `architecture.md` only for decisions you accept.
+- **Review/gate:** Accept, reject, or request changes to each material mitigation.
+  Unresolved Critical risks block implementation. Approve the review outcome.
+- **Request:**
+
+```text
+Run only design review for run <run-id>. Review the approved requirements.md and
+architecture.md for coverage, security/data boundaries, failure recovery, operations,
+testability, and dependencies. Write only
+ai-pipeline/generatedDocs/runs/<run-id>/design-review.md with severity-ranked,
+evidence-backed findings and mitigations. Do not make unapproved architecture changes.
+Stop if a Critical risk remains unresolved and request my decision.
+```
+
+### 5.5 Stage 4 — Implementation plan
+
+- **Prerequisite:** Requirements and architecture approvals exist; design review is
+  complete and has no unresolved Critical risks.
+- **Select/provide:** Select `04 - SDLC Planning`; provide run ID and constraints on
+  scope or sequencing.
+- **Output:** `impl-plan.md` with small ordered tasks, identifiers, goals, requirement
+  links, dependencies, likely code/test/documentation paths, acceptance checks, risks,
+  and explicit blockers. Do not invent estimates or dates.
+- **Review/gate:** Confirm dependencies and scope; approve the plan before code changes.
+- **Request:**
+
+```text
+Run only implementation planning for run <run-id>. Read the approved requirements,
+architecture, and design-review.md. Write only
+ai-pipeline/generatedDocs/runs/<run-id>/impl-plan.md with dependency-ordered tasks,
+requirement links, likely code/test paths, acceptance checks, risks, and blockers. Do
+not edit application code. Present the plan and stop for my explicit approval.
+```
+
+### 5.6 Stage 5 — Implementation
+
+- **Prerequisite:** Requirements, architecture, design review, and implementation plan
+  are approved; no Critical design risk is unresolved.
+- **Select/provide:** Select `05 - SDLC Implementation`; provide the run ID and approved
+  task IDs. Ask Copilot to inspect `git status --short` and current diffs before editing.
+- **Do:** Implement only approved tasks; add/update relevant tests and directly related
+  documentation. Preserve unrelated work and report any scope deviation.
+- **Output:** Application changes/tests and `implementation-summary.md` with task/
+  requirement traceability, files changed, deviations, commands/checks, and limitations.
+- **Review/gate:** Inspect `git diff --check`, `git diff --stat`, and the full diff.
+  Request corrections or approve the exact implementation before code review.
+- **Request:**
+
+```text
+Run only implementation for run <run-id>. Read the approved requirements,
+architecture, design-review.md, and impl-plan.md. Inspect git status and current diffs
+first. Implement only approved task IDs, add/update relevant tests, and write
+ai-pipeline/generatedDocs/runs/<run-id>/implementation-summary.md. Preserve unrelated
+changes. Do not commit, push, or perform external writes. Summarize the actual diff and
+stop for my approval.
+```
+
+### 5.7 Stage 6 — Code review
+
+- **Prerequisite:** Implementation is complete and the actual diff has been approved.
+- **Select/provide:** Select `06 - SDLC Code Review`; identify the comparison base and
+  point it to the actual diff and relevant tests.
+- **Do:** Review correctness, authorization, input validation, injection, secret
+  handling, errors, edge cases, tests, clarity, duplication, and dependency risks.
+- **Output:** `code-review-report.md` with actionable findings, severity, file/line,
+  impact, recommendation, and a separate list of questions/uncertainties.
+- **Review/gate:** Fix confirmed findings and repeat review, or explicitly disposition
+  them. Approve review readiness before verification.
+- **Request:**
+
+```text
+Run only code review for run <run-id>. Review the actual diff and tests against the
+approved requirements, architecture, and plan. Write only
+ai-pipeline/generatedDocs/runs/<run-id>/code-review-report.md. Include confirmed
+findings with severity, file/line, impact, and recommendation; separate questions from
+findings. Do not edit source code. Stop for my review and readiness decision.
+```
+
+### 5.8 Stage 7 — Verification
+
+- **Prerequisite:** Implementation is complete; review findings are fixed or explicitly
+  dispositioned.
+- **Select/provide:** Select `07 - SDLC Verification`; provide the run ID, relevant
+  acceptance criteria, and required local services/configuration.
+- **Run:** Execute the actual project build and tests. For this pipeline run
+  `npm run build` and `npm test`. Check acceptance criteria against code and evidence.
+- **Output:** `verify-results.md` with exact commands, outcomes/exit codes, concise
+  observed results, acceptance-criteria evidence, and blockers. Do not claim failed or
+  unrun checks passed.
+- **Review/gate:** Review results. A failed required check or unavailable required
+  service blocks completion unless a human explicitly accepts the limitation.
+- **Request:**
+
+```text
+Run only verification for run <run-id>. Execute the real build and relevant tests;
+verify acceptance criteria against evidence. Write only
+ai-pipeline/generatedDocs/runs/<run-id>/verify-results.md with exact commands,
+outcomes, and blockers. Do not convert failures or unrun checks into passes. Stop for
+my review of the results.
+```
+
+Do not expect all-ten-document validation to pass yet: stage 8 still needs to create
+`changelog.md`, `pr-summary.md`, and `documentation-links.md`. Run final document
+validation after stage 8 using the commands in section 7.
+
+### 5.9 Stage 8 — PR and documentation preparation
+
+- **Prerequisite:** Stages 1–7 outputs are complete; findings and check outcomes are
+  accurate and reviewed.
+- **Select/provide:** Select `08 - SDLC PR & Documentation Sync`; provide the run ID
+  and say whether you want local documents only or are requesting external publication.
+- **Output:** `changelog.md`, `pr-summary.md` (Summary, Changes Made, Test Evidence,
+  Known Limitations, external links, Reviewer Checklist), and
+  `documentation-links.md`. Mark Jira/Confluence unavailable or `Not configured` when
+  unused; never invent IDs or URLs.
+- **Review/gate:** Review local content first. Each Jira/Confluence write, branch push,
+  and PR creation needs separate explicit approval and a read-back check. Do not merge.
+  See section 7 for the optional publication and PR procedure.
+- **Request:**
+
+```text
+Run only PR/documentation preparation for run <run-id>. Read all completed run
+artifacts and prepare changelog.md, pr-summary.md, and documentation-links.md. I want
+local documents only unless I separately approve an external operation. Do not push,
+create a PR, or merge. Present the local documents for my review.
+```
+
+### 5.10 Stage-gate script behavior
+
+`npm run stage:gate` wraps the repeated activity logger operations:
+
+- `--action start` records a phase-start event.
+- `--action complete --approval approved` requires every expected output for that
+  stage to exist and be non-empty, records SHA-256 metadata for it, then records the
+  explicit approval and completed phase.
+- `--action rejected` records a rejected approval and blocked phase.
+- `--action blocked` records a blocked phase without claiming approval.
+
+For a failed check, use `--action blocked` when it prevents the stage from completing;
+the check gate itself records its actual failure. Completion is not a quality review:
+the human must inspect the output and explicitly approve before running the Complete
+gate. Activity contains metadata only, never prompts, full responses, raw command
+output, credentials, or personal/customer data. The script does not commit, push,
+publish, or create PRs.
+
+### 5.11 Local gates (PowerShell)
+
+These gates run from the repository root. They handle local setup/checks only; they do
+not execute Copilot stages or approve artifacts. Use the same run ID throughout:
 
 ```powershell
 $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
-$runId = "my-story-2026-12-28"  # Use the actual run ID
-
-# Build and run tests
-& $gate -Gate Verify -RunId $runId
+$runId = "my-feature-2026-12-30"
 ```
 
-`Verify` runs build and tests separately, recording each command's start, exit status,
-and outcome. `Docs` records the document-validation result. Failures remain failures,
-and a failed build records tests as not run. To run checks outside the gate, record
-them explicitly with `npm run activity:log` as described in
-[`evidence/README.md`](../../ai-pipeline/evidence/README.md). After all ten run documents exist, run the
-document gate:
+| Gate | When | Command | Effect |
+| --- | --- | --- | --- |
+| `Setup` (optional) | Before implementation, only if creating a feature branch from a clean checkout with `origin` | `& $gate -Gate Setup -RunId $runId -BaseBranch main` | Fetches origin and creates `feat/<run-id>` after PowerShell confirmation |
+| `Verify` | During stage 7 and again after later code changes | `& $gate -Gate Verify -RunId $runId` | Runs build and tests separately; records each check outcome |
+| `Docs` | After stage 8 has created all ten required documents | `& $gate -Gate Docs -RunId $runId` | Validates run docs and records the check outcome |
+| `Final` | After all ten run documents exist, or after any later source/document update | `& $gate -Gate Final -RunId $runId` | One command runs build, tests, and document validation in order; stops and records skipped checks on failure |
+| `Evidence` (optional) | When a hash manifest is wanted for selected sanitized files | `& $gate -Gate Evidence -RunId $runId -Stage verification -File @("ai-pipeline/generatedDocs/runs/$runId/verify-results.md")` | Captures hashes/metadata after confirmation; does not copy contents |
 
 ```powershell
-$runId = "my-story-2026-12-28"
-& $gate -Gate Docs -RunId $runId
+# One command replaces separate final build/test and document-validation commands.
+& $gate -Gate Final -RunId $runId
 ```
 
-A missing-document result is a failed structural gate; finish the missing stages and
-rerun it. A pass confirms required files/terms only, not semantic acceptance; verify
-each story criterion against evidence in `verify-results.md` and obtain human approval.
-For optional hash-only evidence capture, use the `Evidence` gate in section 6. The
-script does not run Copilot skills, make approval decisions, stage or commit files,
-push branches, create PRs, or write to Jira/Confluence.
-Use `-WhatIf` to preview gates without running them or writing evidence manifests or
-activity events.
+`Verify` records each command's start, exit status, and outcome during stage 7.
+`Docs` checks required files and terms, not semantic acceptance. `Final` runs build,
+tests, and document validation
+sequentially, recording later checks as not run if an earlier check fails. Compare
+every story criterion with evidence in `verify-results.md`. Run each gate only when
+its prerequisites are met. Use `-WhatIf` to preview supported gates without
+performing the action or writing gate events.
 
-For release, VS Code users can select
-`../prompts/sdlc-release.prompt.md`; CLI users select the orchestrator with
-`/agent 00 - SDLC Orchestrator` and ask it to run PR/documentation sync for the completed run.
-Use this only after all preceding gates are complete and approved.
+For release preparation after stages 1–7 are complete and approved, run stage 8 above.
+The release prompt is an alternate entry point to stage 8, not a replacement for the
+earlier lifecycle stages.
 
 ## 6. Review and verify
 
-1. Run **06 - SDLC Code Review** on the actual diff. Triage correctness, security, input
-   validation, error handling, test coverage, clarity, duplication, and dependency
-   risks. Record file/line references and fix or explicitly accept every finding.
-2. Run **07 - SDLC Verification**. It executes the code/build checks and records exact
-   commands and results. At this point the PR-sync files may not exist yet, so the
-   final-document validator is not expected to pass until stage 8:
+1. Code review evaluates the actual diff for correctness, security, input validation,
+   error handling, test coverage, clarity, duplication, and dependency risks. Record
+   file/line references and fix or explicitly disposition every finding. For manual
+   stage execution, finish with the `code-review` Complete gate in section 5.1 after
+   human approval.
+2. Verification runs actual build/test checks. Run the `Verify` gate from section 5.11:
 
    ```powershell
-   $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
-   $runId = "my-story-2026-12-28"  # Use the actual run ID
    & $gate -Gate Verify -RunId $runId
    ```
 
    Never replace a failed test with a passing summary. Document environmental blockers
    and limitations and keep the verification stage blocked until its acceptance
-   criteria are met or a reviewer explicitly accepts the limitation.
-3. Capture sanitized logs, screenshots, reports, and document hashes using the
-   [evidence workflow](../../ai-pipeline/evidence/README.md). From the repository root, select only
-   existing, non-sensitive files and use the actual run ID:
+   criteria are met or a reviewer explicitly accepts the limitation. Once results are
+   reviewed and approved, run the `verification` Complete gate in section 5.1. Final
+   document validation is deferred until stage 8 creates its files.
+3. Optionally capture sanitized logs, screenshots, reports, and document hashes using
+   the [evidence workflow](../../ai-pipeline/evidence/README.md). Select only existing,
+   non-sensitive files:
 
    ```powershell
-   $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
-   $runId = "my-story-2026-12-28"  # Use the actual run ID
    & $gate -Gate Evidence -RunId $runId -Stage verification -File @(
      "ai-pipeline/generatedDocs/runs/$runId/verify-results.md",
      "ai-pipeline/generatedDocs/runs/$runId/requirements.md"
@@ -383,10 +645,21 @@ Use this only after all preceding gates are complete and approved.
 
    The gate asks for confirmation, then the existing evidence utility creates a new
    timestamped manifest and fails rather than overwriting one. It records hashes and
-   metadata, not file contents. Inspect and redact any separate logs/screenshots before
-   storing them. Never include credentials or real user data.
+   metadata, not file contents. Activity event JSON files are stored in the run's
+   `activity/` directory. If a reviewer needs the actual command log or screenshot, save
+   a minimized, redacted copy under `ai-pipeline/evidence/runs/<run-id>/logs/` (create
+   that directory as needed), then include the saved file in evidence capture so its
+   path, size, and digest are recorded. The activity logger does not capture console
+   output, and evidence capture does not copy files. Inspect and redact logs/screenshots
+   before storing them; never include credentials, private source, or real user data.
 
-## 7. Sync documents and prepare the PR
+## 7. Complete run documents and optionally prepare a PR
+
+Stage 8 always prepares the local changelog, PR summary, and links record. Publishing
+documentation or opening a pull request is optional; a local-only run is complete
+without a Jira ticket, Confluence page, GitHub remote, push, or PR. If no external
+action is requested, record the integrations as `Not configured` or `Not published`
+and proceed to final validation.
 
 1. Review the prepared `pr-summary.md`: it must contain a short summary, complete file
    change list, test evidence, known limitations, external references, and reviewer
@@ -404,138 +677,110 @@ Use this only after all preceding gates are complete and approved.
    missing-file failure before this point as a pass. Use the same run ID everywhere:
 
    ```powershell
-   $gate = ".\.github\scripts\Invoke-SdlcGate.ps1"
-   $runId = "my-story-2026-12-28"  # Use the actual run ID
-   & $gate -Gate Verify -RunId $runId
-   & $gate -Gate Docs -RunId $runId
+   & .\.github\scripts\Invoke-SdlcGate.ps1 -Gate Final -RunId $runId
    ```
 
    If any source file changes after this check, rerun the affected build/tests and run
    document validation again after updating the run artifacts. Record the exact final
    output and exit status in `verify-results.md`, then rerun the document validator so
    the final recorded results are included in a validated run.
-5. Inspect the branch, staged and committed diffs, and target repository. Replace the
-   sample file paths below with the reviewed, approved files for this run; do not use
-   `git add .`. Run the checks and review the exact staged content. Stop for explicit
-   human approval before the commit, push, and PR creation; approval for one action
-   does not automatically approve the next.
+5. Inspect the current branch, target repository, and exact files intended for the
+   change. Use the release helper with an explicit file list; it refuses a non-empty
+   Git index, displays the staged diff, and asks separately before staging and
+   committing. It adds the standard Copilot co-author trailer:
 
    ```powershell
-   $runId = "documentation-sync-01"  # Replace with the actual run ID
-   $branch = git branch --show-current
-   $baseBranch = (gh repo view --json defaultBranchRef --jq ".defaultBranchRef.name").Trim()
-   # Replace this list with the exact files reviewed for your change.
-   $files = @(".github/docs/E2E GUIDE.md")
-   git status --short
-   git diff --check
-   git diff
-   git diff --cached
-   git add -- $files
-   git diff --cached --check
-   git diff --cached
+   $runId = "documentation-sync-01"  # Use the run's existing ID
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action Commit -RunId $runId `
+     -Files @(
+       ".github/docs/E2E GUIDE.md",
+       ".github/scripts/Invoke-SdlcRelease.ps1",
+       "ai-pipeline/generatedDocs/runs/$runId/changelog.md",
+       "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md",
+       "ai-pipeline/generatedDocs/runs/$runId/documentation-links.md"
+     ) -Message "docs: prepare reviewed SDLC workflow release"
    ```
 
-   Confirm every staged path belongs in this change and no secret or unrelated file is
-   present. After approval, commit the reviewed diff (use an accurate message):
+   Replace the example file list with the exact reviewed paths for your change. Confirm
+   each staged path belongs in scope and no secret or unrelated file is present.
+   Approval for one operation does not authorize another. After the commit, request
+   separate approval before pushing the named feature branch. The helper requires a
+   clean working tree, refuses the configured base branch, and verifies that local
+   `HEAD` matches the pushed upstream:
 
    ```powershell
-   git commit -m "docs: improve SDLC workflow execution guide" `
-     -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
-   git status --short
-   git log -1 --oneline
-   git fetch origin
-   git diff --check "origin/$baseBranch...HEAD"
-   git diff --stat "origin/$baseBranch...HEAD"
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action Push -RunId $runId
    ```
 
-   If the branch is not based on the expected target branch or the diff includes
-   unrelated changes, stop and resolve that with the repository owner before publishing.
-   Rerun the `Verify` and `Docs` gates after any fixes. Then ask for
-   separate, explicit approval to push this named branch to this named repository.
-   Only after approval run:
+   The helper resolves the repository's default branch through `gh`; pass
+   `-BaseBranch <branch>` only when intentionally targeting a different branch. Its
+   confirmation prompt displays the remote, branch, and resolved base. Before creating
+   a PR, show the confirmed repository, branch, base, title, and run summary to the
+   user; obtain separate approval. The helper validates the ten run documents, requires
+   a clean tree and pushed branch, and reads back the created PR fields and body:
 
    ```powershell
-   git push --set-upstream origin $branch
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action PullRequest -RunId $runId `
+     -Title "Guide a user through a human-reviewed Copilot SDLC workflow"
    ```
 
-6. After the branch push succeeds, show the target repository, branch, PR base, title,
-   and body file to the user and obtain separate approval to open the PR. Use the
-   reviewed run summary as the PR body:
+   The PR body comes from
+   `ai-pipeline/generatedDocs/runs/<run-id>/pr-summary.md`, not the blank template.
+   Commit, push, PR approval, and PR/CI status events are recorded under the run's
+   `ai-pipeline/evidence/runs/<run-id>/activity/`. `-WhatIf` previews do not write
+   activity. Fetch the PR URL, head SHA, merge state, and CI result with one helper
+   call that reads GitHub status and records local activity:
 
    ```powershell
-   $title = "Guide a user through a human-reviewed Copilot SDLC workflow"
-   $bodyFile = "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
-   gh pr create --base $baseBranch --head $branch --title $title --body-file $bodyFile
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action PullRequestStatus -RunId $runId
    ```
 
-   Record the command's actual result. Verify the created PR by reading it back:
-
-   ```powershell
-   gh pr view $branch --json url,title,state,headRefName,baseRefName
-   gh pr checks $branch
-   ```
-
-   Confirm the returned URL, title, state, head, and base match the intended PR before
-   recording the URL in `documentation-links.md`. Record the check output separately:
-   PR read-back proves the PR exists, not that CI passed. If checks are pending, keep CI
-   `Pending`; report `Passed` only after fetched checks show success. If PR creation
-   times out or returns an ambiguous result, first look up the PR by head branch with
-   `gh pr list --head $branch --state all`; do not blindly retry and create a duplicate.
+   Record the verified URL in `documentation-links.md`; PR read-back proves the PR
+   exists, not that CI passed. If checks are pending, keep CI `Pending`; report `Passed`
+   only after fetched checks show success. The helper refuses to create another PR for
+   the same head branch. If an operation times out ambiguously, run
+   `-Action PullRequestStatus` to check whether creation succeeded before retrying.
 7. Record the verified PR URL in `documentation-links.md` and the fetched CI result in
    `verify-results.md`, naming the PR head SHA to which that result applies:
 
    ```powershell
-   gh pr view $branch --json url,headRefOid,state
-   gh pr checks $branch
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action PullRequestStatus -RunId $runId
    ```
 
    Update `pr-summary.md` with the verified link/status if needed. Run final document
    validation after these edits. If you want these updates included in the PR, show the
-   exact changed paths and diff, obtain approval to commit them, then stage only those
-   files:
+   exact changed paths and diff, then use the same explicit-file commit and separate
+   push helpers. After the approved commit and push, update the PR body from the run
+   summary with a separate confirmation:
 
    ```powershell
-   git add "ai-pipeline/generatedDocs/runs/$runId/documentation-links.md" `
-     "ai-pipeline/generatedDocs/runs/$runId/verify-results.md" `
-     "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
-   git diff --cached --check
-   git diff --cached
-   # Stop for human review and approval before committing.
-   git commit -m "docs: record verified PR and CI status" `
-     -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
-   ```
-
-   A commit must only state CI results actually fetched; identify the SHA they refer to.
-   Obtain separate approval before pushing this follow-up commit:
-
-   ```powershell
-   git push origin $branch
-   gh pr view $branch --json url,headRefOid,state
-   gh pr checks $branch
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action Commit -RunId $runId `
+     -Files @(
+       "ai-pipeline/generatedDocs/runs/$runId/documentation-links.md",
+       "ai-pipeline/generatedDocs/runs/$runId/verify-results.md",
+       "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
+     ) -Message "docs: record verified PR and CI status"
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action Push -RunId $runId
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action UpdatePullRequest -RunId $runId
    ```
 
    A push may trigger new checks. Fetch them again and record their outcome against the
    returned head SHA; do not carry a previous SHA's `Passed` status forward. If you
    update the verification record after fetching the new status, rerun the document
    validator and include that reviewed update in a separately approved commit/push.
-   When the PR body should reflect the final summary, show its proposed contents and
-   ask for approval before updating it:
-
-   ```powershell
-   gh pr edit $branch --body-file "ai-pipeline/generatedDocs/runs/$runId/pr-summary.md"
-   gh pr view $branch --json url,title,body
-   ```
-
-   Verify the fetched PR body contains the intended summary. Do not claim a body update
-   succeeded unless the read-back confirms it.
+   `UpdatePullRequest` replaces the body only after confirmation, then fetches and
+   compares it with the run summary. Do not claim an update succeeded unless that
+   read-back completes.
 8. A human reviewer opens the verified PR URL in GitHub, checks the base/head branches,
    diff, required reviews, and latest check status, and submits an approval. The human
    may then use GitHub's **Merge pull request** control if repository policy permits;
    never merge automatically or use `gh pr merge` for this workflow. After the human
-   merge, read back and record the actual state if authorized:
+   merge, use the verified PR URL as `-PullRequest` to read back and record the actual
+   state even if the remote branch has been deleted:
 
    ```powershell
-   gh pr view $branch --json url,state,mergedAt,mergeCommit
+   & .\.github\scripts\Invoke-SdlcRelease.ps1 -Action PullRequestStatus `
+     -RunId $runId -PullRequest "<verified PR URL>"
    ```
 
    Record a merge only when the returned state and merge metadata confirm it. If the
@@ -550,7 +795,9 @@ Use this only after all preceding gates are complete and approved.
 - `ai-pipeline/generatedDocs/runs/` outputs are visible to Git for requirements/PR
   traceability; commit them only after human review and redaction.
   `ai-pipeline/evidence/runs/` manifests and activity events stay ignored by default
-  and can be committed only when explicitly approved.
+  and can be committed only when explicitly approved. The release helper accepts
+  explicit JSON manifests/activity metadata from that tree; it rejects raw logs,
+  screenshots, and other evidence payloads.
 - Evidence manifests contain filenames, byte counts, SHA-256 digests, run/stage labels,
   and capture time—not file contents or secrets. Activity event files capture phase,
   approval, check, and artifact metadata only; they exclude prompts, raw tool payloads,
@@ -582,4 +829,5 @@ Use this only after all preceding gates are complete and approved.
       or their absence is clearly documented.
 - [ ] PR summary includes all required sections and reproducible test evidence.
 - [ ] A user-facing changelog entry is included.
-- [ ] Human reviewer approved and merged; no agent merged its own PR.
+- [ ] If a PR was requested, the human reviewed/approved and merged it according to
+      repository policy; no agent merged its own PR.

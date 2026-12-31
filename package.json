@@ -10,6 +10,7 @@
     "validate:docs": "node .github/scripts/validate-docs.mjs",
     "capture:evidence": "node .github/scripts/capture-evidence.mjs",
     "activity:log": "node .github/scripts/activity-log.mjs",
+    "stage:gate": "node .github/scripts/stage-gate.mjs",
     "verify": "npm run build && npm test"
   },
   "engines": {

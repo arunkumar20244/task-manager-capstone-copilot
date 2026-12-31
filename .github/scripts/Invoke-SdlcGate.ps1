@@ -1,7 +1,7 @@
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = "High")]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet("Setup", "Verify", "Docs", "Evidence")]
+  [ValidateSet("Setup", "Verify", "Docs", "Final", "Evidence")]
   [string]$Gate,
 
   [Parameter(Mandatory = $true)]
@@ -229,6 +229,43 @@ try {
         Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "validate:docs", "--", $runDirectory)
       } | Out-Host
       Write-Host "Document validation passed."
+    }
+
+    "Final" {
+      $runDirectory = "ai-pipeline/generatedDocs/runs/$RunId"
+      if ($WhatIfPreference) {
+        Write-Host "What if: would run build, tests, and document validation for run $RunId; no activity event was written."
+        break
+      }
+
+      Write-Host "Running final build, test, and document checks for run $RunId."
+      try {
+        Invoke-LoggedCheck -CheckId "build" -Stage "verification" -Action {
+          Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "build")
+          Write-ActivityEvent -Event "artifact" -Stage "verification" -Files @(".github/dist/pipeline-manifest.json")
+        } | Out-Host
+      }
+      catch {
+        Write-ActivityEvent -Event "check-end" -Stage "verification" -CheckId "tests" -Outcome "not-run"
+        Write-ActivityEvent -Event "check-end" -Stage "verification" -CheckId "document-validation" -Outcome "not-run"
+        throw
+      }
+      try {
+        Invoke-LoggedCheck -CheckId "tests" -Stage "verification" -Action {
+          Invoke-CheckedCommand -Executable "npm" -Arguments @("test")
+        } | Out-Host
+      }
+      catch {
+        Write-ActivityEvent -Event "check-end" -Stage "verification" -CheckId "document-validation" -Outcome "not-run"
+        throw
+      }
+      Invoke-LoggedCheck -CheckId "document-validation" -Stage "verification" -Action {
+        if (-not (Test-Path -LiteralPath $runDirectory -PathType Container)) {
+          throw "Run directory does not exist: $runDirectory"
+        }
+        Invoke-CheckedCommand -Executable "npm" -Arguments @("run", "validate:docs", "--", $runDirectory)
+      } | Out-Host
+      Write-Host "Final build, tests, and document validation passed."
     }
 
     "Evidence" {

@@ -46,6 +46,10 @@ flowchart LR
 | `.github/scripts/validate-docs.mjs` | Checks for all ten nonempty phase, PR, and link deliverables in the selected run directory. |
 | `.github/scripts/capture-evidence.mjs` | Records SHA-256 and metadata for explicitly selected repository files; does not copy contents. |
 | `.github/scripts/activity-log.mjs` | Records phase, approval, check, and artifact-reference events as separate run-local JSON metadata files. |
+| `.github/scripts/stage-gate.mjs` | Wraps individual-stage start/completion/rejection activity logging and fingerprints required stage outputs after explicit approval. |
+| `.github/scripts/New-SdlcRun.ps1` | Creates or resumes the run-scoped generated-document and evidence directories without overwriting another run. |
+| `.github/scripts/Invoke-SdlcGate.ps1` | Runs local setup, verification, document-validation, combined final-validation, and evidence-capture gates with activity logging. |
+| `.github/scripts/Invoke-SdlcRelease.ps1` | Stages only explicitly selected files, and provides separately confirmed commit, push, PR-create, PR-status/CI-read, and PR-body-update actions with approval/outcome activity logging and read-back verification. |
 | `.github/tests/` | Built-in Node test runner coverage without third-party dependencies. |
 | `.github/templates/` | Reusable stage, changelog, PR, and external-link document templates. |
 | `.github/docs/` | Lifecycle source documents, the pipeline overview, and end-to-end setup/execution guide. |
@@ -68,6 +72,9 @@ flowchart LR
    reads back resources to verify them, and records the resulting URLs.
 6. A reviewer approves/merges the pull request. A final record links code, test output,
    docs, evidence, and external pages.
+7. PowerShell helpers parameterize run setup, local quality gates, and release actions.
+    Commit paths are explicit; push and PR actions require separate confirmation and
+    record their outcomes in run-scoped activity metadata.
 
 ## Decisions and safeguards
 
